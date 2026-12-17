@@ -1,0 +1,13 @@
+.git
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+media/
+private_media/
+backups/
+staticfiles/
+scratch/
+*.log
