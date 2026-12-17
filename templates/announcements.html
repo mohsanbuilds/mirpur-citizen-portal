@@ -1,0 +1,56 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Official Announcements | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=3.6">
+</head>
+<body>
+  <header class="header">
+    <div class="container">
+      <div class="brand">
+        <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&amp;K Logo">
+        <div>
+          <h1>Mirpur Citizen Portal</h1>
+          <p>Office of the Deputy Commissioner, Mirpur</p>
+        </div>
+      </div>
+      <div class="brand">
+        <div style="text-align:right">
+          <h1>Deputy Commissioner</h1>
+          <p>District Mirpur, AJ&amp;K</p>
+        </div>
+        <img src="{% static 'assets/dc-logo.png' %}" alt="DC Office Logo">
+      </div>
+    </div>
+  </header>
+
+  <nav class="nav">
+    <div class="container">
+      <ul>
+        <li><a href="{% url 'home' %}">Home</a></li>
+        <li><a href="{% url 'complaint' %}">File Complaint</a></li>
+        <li><a href="{% url 'track' %}">Track</a></li>
+        <li><a href="{% url 'overseas' %}">Overseas Portal</a></li>
+        <li><a href="{% url 'announcements' %}" class="active">Announcements</a></li>
+        {% if request.user.is_authenticated and request.user.role == 'CITIZEN' %}
+          <li><a href="{% url 'citizen_dashboard' %}">My Dashboard</a></li>
+        {% else %}
+          <li><a href="{% url 'login' %}">Login</a></li>
+        {% endif %}
+      </ul>
+    </div>
+  </nav>
+
+  <section class="section">
+    <div class="container">
+      {% include 'includes/announcements_list.html' %}
+    </div>
+  </section>
+
+  {% include 'citizen/_footer.html' %}
+</body>
+</html>

@@ -1,0 +1,22 @@
+Government of Azad Jammu & Kashmir
+Mirpur Citizen Portal — {{ notification_title }}
+
+Dear {{ applicant_name }},
+
+Additional information or updated NICOP documentation is needed for your Overseas NICOP Verification application.
+
+Application Reference: {{ application_ref }}
+Current Status: {{ status_label }}
+
+Requested Corrections / Instructions:
+{{ public_message }}
+
+Please sign in to submit your updated application at:
+{{ status_url }}
+
+Please do not reply to this email with identity documents.
+
+Regards,
+Mirpur Citizen Portal
+Office of the Deputy Commissioner, Mirpur
+

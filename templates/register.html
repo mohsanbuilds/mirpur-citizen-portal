@@ -1,0 +1,308 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Citizen Registration | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/auth.css' %}?v=2.1">
+  <script src="{% static 'js/csrf-sync.js' %}"></script>
+  <script src="{% static 'js/auth.js' %}?v=2.1" defer></script>
+</head>
+<body class="auth-body">
+  {% include 'includes/opening_animation.html' %}
+  <div class="auth-wrapper">
+    <div class="auth-container">
+      <!-- Left Brand Section (HEC inspired) -->
+      <section class="auth-brand-side" aria-label="Portal Branding">
+        <div class="auth-crest-wrap">
+          <img src="{% static 'assets/kashmir-logo.png' %}" alt="Government of Azad Jammu & Kashmir Emblem">
+        </div>
+        <p class="auth-brand-welcome">Welcome To</p>
+        <h1 class="auth-brand-title">Mirpur Citizen Portal</h1>
+        <p class="auth-brand-desc">
+          Government of Azad Jammu &amp; Kashmir<br>
+          Office of the Deputy Commissioner, District Mirpur
+        </p>
+
+        <ul class="auth-brand-features">
+          <li>
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+            </svg>
+            <span>Single account for all citizen services</span>
+          </li>
+          <li>
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+            </svg>
+            <span>Track complaint status directly from your dashboard</span>
+          </li>
+          <li>
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+            </svg>
+            <span>Accessible to local &amp; overseas citizens</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Right Card Section (HEC inspired) -->
+      <main class="auth-card-side wide-card">
+        <div class="auth-card">
+          <header class="auth-header">
+            <h2 class="auth-title">Citizen Registration</h2>
+            <p class="auth-subtitle">Mirpur Citizen Portal &mdash; Create Your Account</p>
+          </header>
+
+          {% if form.non_field_errors %}
+          <div class="auth-alert auth-alert-error" role="alert">
+            <div>{{ form.non_field_errors.0 }}</div>
+          </div>
+          {% endif %}
+
+          <form id="citizenRegisterForm" method="POST" action="{% url 'register' %}" enctype="multipart/form-data" class="auth-form" novalidate>
+            {% csrf_token %}
+
+            <!-- 1. Full Name -->
+            <div class="auth-field" id="signupNameField">
+              <label for="signupFullName" class="auth-label">
+                <span>Full Name</span>
+                <span class="required" aria-hidden="true">*</span>
+              </label>
+              <div class="auth-input-wrapper">
+                <input
+                  type="text"
+                  id="signupFullName"
+                  name="full_name"
+                  class="auth-input {% if form.full_name.errors %}has-error{% endif %}"
+                  placeholder="Enter your complete legal name"
+                  value="{{ form.full_name.value|default:'' }}"
+                  autocomplete="name"
+                  required
+                >
+              </div>
+              <small class="field-helper">Your official name as stated on your CNIC</small>
+              {% if form.full_name.errors %}
+              <small class="field-error-msg" style="display:block;">{{ form.full_name.errors.0 }}</small>
+              {% else %}
+              <small class="field-error-msg" id="signupNameError"></small>
+              {% endif %}
+            </div>
+
+            <!-- 2. CNIC & Phone Number (2 columns) -->
+            <div class="auth-row">
+              <div class="auth-field" id="signupCnicField">
+                <label for="signupCnic" class="auth-label">
+                  <span>CNIC (13 digits)</span>
+                  <span class="required" aria-hidden="true">*</span>
+                </label>
+                <div class="auth-input-wrapper">
+                  <input
+                    type="text"
+                    id="signupCnic"
+                    name="cnic"
+                    class="auth-input {% if form.cnic.errors %}has-error{% endif %}"
+                    placeholder="xxxxx-xxxxxxx-x"
+                    value="{{ form.cnic.value|default:'' }}"
+                    autocomplete="off"
+                    required
+                  >
+                </div>
+                <small class="field-helper">Format: 82201-1234567-1 or 13 digits</small>
+                {% if form.cnic.errors %}
+                <small class="field-error-msg" style="display:block;">{{ form.cnic.errors.0 }}</small>
+                {% else %}
+                <small class="field-error-msg" id="signupCnicError"></small>
+                {% endif %}
+              </div>
+
+              <div class="auth-field" id="signupPhoneField">
+                <label for="signupPhone" class="auth-label">
+                  <span>Phone Number</span>
+                  <span class="required" aria-hidden="true">*</span>
+                </label>
+                <div class="auth-input-wrapper">
+                  <input
+                    type="tel"
+                    id="signupPhone"
+                    name="phone"
+                    class="auth-input {% if form.phone.errors %}has-error{% endif %}"
+                    placeholder="03001234567"
+                    value="{{ form.phone.value|default:'' }}"
+                    autocomplete="tel"
+                    required
+                  >
+                </div>
+                <small class="field-helper">Pakistani mobile number</small>
+                {% if form.phone.errors %}
+                <small class="field-error-msg" style="display:block;">{{ form.phone.errors.0 }}</small>
+                {% else %}
+                <small class="field-error-msg" id="signupPhoneError"></small>
+                {% endif %}
+              </div>
+            </div>
+
+            <!-- 3. Email (Required) -->
+            <div class="auth-field" id="signupEmailField">
+              <label for="signupEmail" class="auth-label">
+                <span>Email Address</span>
+                <span class="required" aria-hidden="true">*</span>
+              </label>
+              <div class="auth-input-wrapper">
+                <input
+                  type="email"
+                  id="signupEmail"
+                  name="email"
+                  class="auth-input {% if form.email.errors %}has-error{% endif %}"
+                  placeholder="name@example.com"
+                  value="{{ form.email.value|default:'' }}"
+                  autocomplete="email"
+                  required
+                >
+              </div>
+              <small class="field-helper">We will send a verification link to this address before you can sign in</small>
+              {% if form.email.errors %}
+              <small class="field-error-msg" style="display:block;">{{ form.email.errors.0 }}</small>
+              {% else %}
+              <small class="field-error-msg" id="signupEmailError"></small>
+              {% endif %}
+            </div>
+
+            <!-- 4. Profile Picture (Optional) -->
+            <div class="auth-field" id="signupPhotoField">
+              <label for="signupPhoto" class="auth-label">
+                <span>Profile Picture <span style="font-weight:400;color:var(--auth-muted);">(Optional)</span></span>
+              </label>
+              <label for="signupPhoto" class="auth-file-box" id="signupPhotoDropzone">
+                <input
+                  type="file"
+                  id="signupPhoto"
+                  name="profile_picture"
+                  accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                  class="auth-file-input"
+                >
+                <div class="auth-file-preview" id="signupPhotoPreview">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                  </svg>
+                </div>
+                <div class="auth-file-info">
+                  <span class="auth-file-title" id="signupPhotoLabel">Upload Profile Picture</span>
+                  <span class="auth-file-hint" id="signupPhotoHint">JPG, JPEG or PNG (Max 5MB)</span>
+                </div>
+                <span class="auth-file-btn">Browse</span>
+              </label>
+              <small class="field-helper">Your picture will display on your citizen portal. If skipped, an auto avatar will be used.</small>
+              {% if form.profile_picture.errors %}
+              <small class="field-error-msg" style="display:block;">{{ form.profile_picture.errors.0 }}</small>
+              {% endif %}
+            </div>
+
+            <!-- 5. Password & Confirm Password (2 columns with toggle) -->
+            <div class="auth-row">
+              <div class="auth-field" id="signupPasswordField">
+                <label for="signupPassword" class="auth-label">
+                  <span>Password</span>
+                  <span class="required" aria-hidden="true">*</span>
+                </label>
+                <div class="auth-input-wrapper">
+                  <input
+                    type="password"
+                    id="signupPassword"
+                    name="password"
+                    class="auth-input has-toggle {% if form.password.errors %}has-error{% endif %}"
+                    placeholder="At least 8 characters"
+                    autocomplete="new-password"
+                    required
+                  >
+                  <button
+                    type="button"
+                    class="btn-toggle-pw"
+                    aria-controls="signupPassword"
+                    aria-pressed="false"
+                    data-field-label="password"
+                    aria-label="Show password"
+                    title="Show password"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true" focusable="false">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                  </button>
+                </div>
+                <small class="field-helper">Minimum 8 characters</small>
+                {% if form.password.errors %}
+                <small class="field-error-msg" style="display:block;">{{ form.password.errors.0 }}</small>
+                {% else %}
+                <small class="field-error-msg" id="signupPasswordError"></small>
+                {% endif %}
+              </div>
+
+              <div class="auth-field" id="signupConfirmField">
+                <label for="signupConfirmPassword" class="auth-label">
+                  <span>Confirm Password</span>
+                  <span class="required" aria-hidden="true">*</span>
+                </label>
+                <div class="auth-input-wrapper">
+                  <input
+                    type="password"
+                    id="signupConfirmPassword"
+                    name="confirm_password"
+                    class="auth-input has-toggle {% if form.confirm_password.errors %}has-error{% endif %}"
+                    placeholder="Repeat password"
+                    autocomplete="new-password"
+                    required
+                  >
+                  <button
+                    type="button"
+                    class="btn-toggle-pw"
+                    aria-controls="signupConfirmPassword"
+                    aria-pressed="false"
+                    data-field-label="confirm password"
+                    aria-label="Show confirm password"
+                    title="Show confirm password"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true" focusable="false">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                  </button>
+                </div>
+                <small class="field-helper">Repeat for confirmation</small>
+                {% if form.confirm_password.errors %}
+                <small class="field-error-msg" style="display:block;">{{ form.confirm_password.errors.0 }}</small>
+                {% else %}
+                <small class="field-error-msg" id="signupConfirmError"></small>
+                {% endif %}
+              </div>
+            </div>
+
+            <!-- Submit button -->
+            <button type="submit" class="auth-submit-btn" id="signupSubmitBtn">
+              CREATE CITIZEN ACCOUNT
+            </button>
+          </form>
+
+          <!-- Notifications Area -->
+          <div id="authNotices"></div>
+
+          <!-- Card Footer (HEC Style) -->
+          <footer class="auth-card-footer">
+            <p>
+              Already Have An Account?
+              <a href="{% url 'login' %}" class="auth-link">Sign In</a>
+            </p>
+            <div>
+              <a href="{% url 'home' %}" class="auth-home-link">
+                &larr; View Portal Homepage
+              </a>
+            </div>
+          </footer>
+        </div>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

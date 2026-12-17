@@ -1,0 +1,1225 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ complaint.reference_no }} | Tehsildar Desk | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=5.1">
+  <style>
+    /* ── Page background ─────────────────────────────────────────────── */
+    .main { background: var(--g0); }
+
+    /* ── Breadcrumb ──────────────────────────────────────────────────── */
+    .breadcrumb {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 13px; color: var(--m); margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .breadcrumb a { color: var(--g7); text-decoration: none; }
+    .breadcrumb a:hover { text-decoration: underline; }
+    .bc-sep { color: var(--b); }
+
+    /* ── Complaint heading card ───────────────────────────────────────── */
+    .complaint-heading {
+      background: var(--w);
+      border: 1px solid var(--b);
+      border-radius: var(--r);
+      padding: 18px 22px 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 4px rgba(15,90,44,.06);
+    }
+    .complaint-ref {
+      font-size: 22px; font-weight: 800;
+      color: var(--g8); margin: 0 0 2px;
+      display: flex; align-items: center;
+      justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    }
+    .complaint-subject {
+      font-size: 15px; font-weight: 600; color: var(--t);
+      margin: 0 0 8px; line-height: 1.4;
+    }
+    .complaint-meta {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 13px; color: var(--m); flex-wrap: wrap;
+    }
+    /* Status badge on heading */
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      border-radius: 20px; font-size: 12px; font-weight: 700;
+      padding: 4px 14px; border: 1.5px solid currentColor;
+      white-space: nowrap;
+    }
+    .status-pill svg { flex-shrink: 0; }
+    .sp-progress  { color: var(--warn); background: #fff4d6; border-color: var(--warn); }
+    .sp-assigned  { color: #5b21b6;    background: #ede9fe; border-color: #7c3aed; }
+    .sp-ac-review { color: #92400e;    background: #fef3c7; border-color: #d97706; }
+    .sp-dc-review { color: #78350f;    background: #fde68a; border-color: #b45309; }
+    .sp-returned  { color: var(--bad); background: #fde8e8; border-color: var(--bad); }
+    .sp-resolved  { color: var(--g7);  background: var(--g1); border-color: var(--g6); }
+    .sp-other     { color: #334155;    background: #e2e8f0; border-color: #94a3b8; }
+
+    /* ── Assignment summary box ──────────────────────────────────────── */
+    .assign-summary {
+      background: var(--w);
+      border: 1px solid var(--b);
+      border-radius: var(--r);
+      margin-bottom: 16px;
+      box-shadow: 0 1px 4px rgba(15,90,44,.06);
+      overflow: hidden;
+    }
+    .assign-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--b);
+    }
+    @media (max-width: 640px) { .assign-row { grid-template-columns: 1fr; } }
+    .assign-cell {
+      padding: 14px 18px;
+      border-right: 1px solid var(--b);
+      display: flex; align-items: flex-start; gap: 12px;
+    }
+    .assign-cell:last-child { border-right: none; }
+    .assign-icon {
+      width: 34px; height: 34px; border-radius: 8px;
+      background: var(--g1); color: var(--g7);
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0; margin-top: 2px;
+      border: 1px solid rgba(20, 112, 58, 0.12);
+    }
+    .assign-dt {
+      font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
+      color: var(--m); font-weight: 600; margin-bottom: 3px;
+    }
+    .assign-dd {
+      font-size: 14px; font-weight: 700; color: var(--g8); line-height: 1.3;
+    }
+    .assign-next {
+      padding: 11px 18px;
+      display: flex; align-items: center; gap: 10px;
+      font-size: 13.5px; color: var(--g8);
+      background: #f8fdf9;
+    }
+    .assign-next-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      color: var(--g6); flex-shrink: 0;
+    }
+
+    /* ── Return-for-correction banner ───────────────────────────────── */
+    .return-banner {
+      background: #fde8e8; border: 1px solid #fca5a5;
+      border-left: 4px solid var(--bad);
+      border-radius: var(--r); padding: 12px 16px;
+      margin-bottom: 16px; font-size: 13.5px;
+    }
+    .return-banner strong { color: var(--bad); }
+
+    /* ── Mark-in-progress bar ────────────────────────────────────────── */
+    .start-bar {
+      background: var(--g1); border: 1px solid var(--b);
+      border-radius: var(--r); padding: 12px 16px;
+      margin-bottom: 16px;
+      display: flex; align-items: center;
+      gap: 14px; flex-wrap: wrap;
+      font-size: 13.5px;
+    }
+
+    /* ── Two-column body layout ──────────────────────────────────────── */
+    .detail-cols {
+      display: grid;
+      grid-template-columns: 3fr 2fr;
+      gap: 16px;
+      margin-bottom: 16px;
+      align-items: start;
+    }
+    @media (max-width: 760px) { .detail-cols { grid-template-columns: 1fr; } }
+
+    /* ── Section card ────────────────────────────────────────────────── */
+    .detail-section {
+      background: var(--w);
+      border: 1px solid var(--b);
+      border-radius: var(--r);
+      margin-bottom: 16px;
+      overflow: hidden;
+      box-shadow: 0 1px 4px rgba(15,90,44,.06);
+    }
+    .section-head {
+      padding: 11px 18px;
+      border-bottom: 1px solid var(--b);
+      display: flex; align-items: center; gap: 8px;
+    }
+    .section-head h3 {
+      margin: 0; font-size: 15px; font-weight: 700;
+      color: var(--g8);
+    }
+    .section-head .sh-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      color: var(--g6); flex-shrink: 0;
+    }
+    .section-body { padding: 16px 18px; }
+
+    /* ── DL pairs ────────────────────────────────────────────────────── */
+    .info-row {
+      display: grid;
+      grid-template-columns: 130px 1fr;
+      gap: 4px 10px;
+      align-items: baseline;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--g0);
+      font-size: 13.5px;
+    }
+    .info-row:last-child { border-bottom: none; }
+    .info-label {
+      font-size: 12px; color: var(--m); font-weight: 600;
+    }
+    .info-val { color: var(--g8); font-weight: 500; word-break: break-word; }
+    .info-val.normal { font-weight: 400; color: var(--t); }
+
+    /* Description pre-wrap box */
+    .desc-box {
+      background: var(--g0); border: 1px solid var(--b);
+      border-radius: 6px; padding: 10px 12px;
+      font-size: 13.5px; line-height: 1.6;
+      white-space: pre-wrap; word-break: break-word;
+      color: var(--t); margin-top: 4px;
+    }
+
+    /* Tehsil / Department inline badges */
+    .meta-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--g1); color: var(--g7);
+      border: 1px solid var(--b);
+      border-radius: 6px; padding: 4px 10px;
+      font-size: 12px; font-weight: 600; margin: 2px 4px 2px 0;
+    }
+
+    /* ── Progress update section ─────────────────────────────────────── */
+    .progress-hint {
+      font-size: 13px; color: var(--m); margin-bottom: 10px;
+    }
+    .prev-updates { margin-top: 14px; border-top: 1px solid var(--b); padding-top: 10px; }
+    .upd-entry {
+      padding: 8px 0; border-bottom: 1px solid var(--g0);
+      font-size: 13px;
+    }
+    .upd-entry:last-child { border-bottom: none; }
+    .upd-meta { font-size: 11px; color: var(--m); margin-bottom: 3px; }
+
+    /* ── Investigation Report section ───────────────────────────────── */
+    .rpt-header {
+      display: flex; align-items: center;
+      justify-content: space-between; gap: 10px;
+      flex-wrap: wrap;
+    }
+    .rpt-hint {
+      font-size: 13px; color: var(--m); margin-bottom: 14px;
+    }
+    .field-label {
+      display: block; font-size: 13px; font-weight: 600;
+      color: var(--g8); margin-bottom: 5px;
+    }
+    .field-label .req { color: var(--bad); }
+    .field-hint {
+      font-size: 11.5px; color: var(--m); margin-top: 3px;
+    }
+    .form-field { margin-bottom: 14px; }
+    .form-error { color: var(--bad); font-size: 12px; margin-top: 3px; }
+
+    /* Submitted report display */
+    .rpt-display {
+      background: var(--g0); border: 1px solid var(--b);
+      border-radius: 8px; padding: 14px 16px;
+      margin-bottom: 10px;
+    }
+    .rpt-display-label {
+      font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
+      color: var(--m); font-weight: 600; margin-bottom: 3px;
+    }
+    .rpt-display-val { font-size: 13.5px; color: var(--t); line-height: 1.6; }
+    .rpt-status-row {
+      display: flex; align-items: center; gap: 10px;
+      flex-wrap: wrap; margin-bottom: 10px;
+    }
+    .rpt-version-history { margin-top: 14px; }
+    .rpt-version-entry {
+      border: 1px solid var(--b); border-radius: 8px;
+      margin-bottom: 8px; overflow: hidden;
+    }
+    .rpt-version-head {
+      background: var(--g0); padding: 8px 12px;
+      font-size: 12px; color: var(--m); font-weight: 600;
+    }
+    .rpt-version-body { padding: 10px 12px; font-size: 13px; }
+
+    /* ── Case history / timeline ─────────────────────────────────────── */
+    .case-timeline { position: relative; padding-left: 20px; }
+    .tl-entry {
+      position: relative;
+      padding: 0 0 14px 20px;
+      border-left: 2px solid var(--b);
+    }
+    .tl-entry:last-child { border-left: 2px solid transparent; padding-bottom: 0; }
+    .tl-entry::before {
+      content: "";
+      position: absolute; left: -6px; top: 4px;
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--g6); border: 2px solid var(--w);
+      box-shadow: 0 0 0 1px var(--g6);
+    }
+    .tl-entry:first-child::before { background: var(--g8); }
+    .tl-action {
+      font-size: 13.5px; font-weight: 600;
+      color: var(--g8); margin-bottom: 1px;
+    }
+    .tl-meta {
+      font-size: 12px; color: var(--m); margin-bottom: 4px;
+    }
+    .tl-note {
+      font-size: 13px; color: var(--t);
+      background: var(--g0); border-radius: 4px;
+      padding: 6px 10px; margin: 4px 0 0;
+    }
+    .tl-public { border-left: 2px solid var(--g6); }
+    .tl-internal { border-left: 2px solid #d97706; }
+
+    /* Collapsible row in history */
+    .tl-entry-row {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+    }
+    .tl-toggle {
+      background: none; border: none; cursor: pointer;
+      color: var(--m); padding: 4px; display: inline-flex;
+      align-items: center; justify-content: center;
+      border-radius: 4px; flex-shrink: 0; margin-top: 1px;
+      transition: color .15s ease, background-color .15s ease;
+    }
+    .tl-toggle:hover {
+      color: var(--g8); background: var(--g1);
+    }
+    .tl-toggle svg {
+      transition: transform .2s ease;
+    }
+    .tl-toggle.is-open svg {
+      transform: rotate(180deg);
+    }
+  </style>
+</head>
+
+<body>
+  <!-- ── Header ─────────────────────────────────────────────────────── -->
+  <header class="header">
+    <div class="container">
+      <div class="brand">
+        <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&K Logo">
+        <div>
+          <h1>Mirpur Citizen Portal</h1>
+          <p>Office of the Deputy Commissioner, Mirpur</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash">
+    <!-- ── Sidebar ─────────────────────────────────────────────────── -->
+    <aside class="sidebar">
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:0 20px 14px;">
+        <h4 style="padding:0; margin:0;">Tehsildar Desk</h4>
+        {% include 'includes/staff_notifications.html' %}
+      </div>
+      <div style="padding:0 20px 12px; font-size:12px; color:#9fd1b0; line-height:1.4;">
+        {{ officer_display }}
+      </div>
+      <a href="{% url 'tehsildar_dashboard' %}" style="display:flex; align-items:center; gap:10px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;">
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+          <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
+        </svg>
+        <span>My Cases</span>
+      </a>
+      <div style="padding:20px;">
+        <form method="POST" action="{% url 'staff_logout' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline"
+            style="color:#fff;border-color:rgba(255,255,255,0.4);width:100%;text-align:center;display:flex;align-items:center;justify-content:center;gap:8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            <span>Logout</span>
+          </button>
+        </form>
+      </div>
+    </aside>
+
+    <!-- ── Main content ─────────────────────────────────────────────── -->
+    <main class="main">
+
+      {% if messages %}
+        {% for message in messages %}
+          <div class="note" style="margin-bottom:16px;">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+
+      <!-- Breadcrumb -->
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--g7); flex-shrink:0;">
+          <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+          <polyline points="9 22 9 12 15 12 15 22"/>
+        </svg>
+        {% if back_params %}
+          <a href="{% url 'tehsildar_dashboard' %}?{{ back_params }}">My Cases</a>
+        {% else %}
+          <a href="{% url 'tehsildar_dashboard' %}">My Cases</a>
+        {% endif %}
+        <span class="bc-sep">/</span>
+        <span>Complaint Details</span>
+      </nav>
+
+      <!-- ── A. Complaint Heading ─────────────────────────────────── -->
+      <div class="complaint-heading">
+        <div class="complaint-ref">
+          <span>Complaint {{ complaint.reference_no }}</span>
+          {% if complaint.is_overseas %}
+            <span class="badge b-overseas" style="font-size:12px; font-weight:700; padding:4px 10px;">
+              Overseas{% if complaint.overseas_info %} &bull; {{ complaint.overseas_info.country }}{% endif %}
+            </span>
+          {% endif %}
+          <!-- Current status pill -->
+          {% if complaint.is_officially_resolved %}
+            <span class="status-pill sp-resolved">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+              <span>Officially Resolved</span>
+            </span>
+          {% elif complaint.status == 'IN_PROGRESS' %}
+            <span class="status-pill sp-progress">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <span>In Progress</span>
+            </span>
+          {% elif complaint.status == 'ASSIGNED_TO_TEHSILDAR' %}
+            <span class="status-pill sp-assigned">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span>Awaiting Start</span>
+            </span>
+          {% elif complaint.status == 'PENDING_AC_REVIEW' or complaint.status == 'AWAITING_AC_REVIEW' %}
+            <span class="status-pill sp-ac-review">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+              <span>Awaiting AC Review</span>
+            </span>
+          {% elif complaint.status == 'PENDING_DC_REVIEW' %}
+            <span class="status-pill sp-dc-review">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+              <span>Awaiting DC Review</span>
+            </span>
+          {% elif complaint.status == 'RETURNED_FOR_ACTION' or complaint.status == 'INVESTIGATION_RETURNED' %}
+            <span class="status-pill sp-returned">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>Returned for Correction</span>
+            </span>
+          {% elif complaint.status == 'REJECTED' %}
+            <span class="status-pill sp-other">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+              <span>Closed / Rejected</span>
+            </span>
+          {% else %}
+            <span class="status-pill sp-other">{{ complaint.get_status_display }}</span>
+          {% endif %}
+        </div>
+        <p class="complaint-subject">{{ complaint.subject }}</p>
+        <div class="complaint-meta">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;">
+            <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
+            <line x1="16" x2="16" y1="2" y2="6"/>
+            <line x1="8" x2="8" y1="2" y2="6"/>
+            <line x1="3" x2="21" y1="10" y2="10"/>
+          </svg>
+          <span>Submitted: {{ complaint.created_at|date:"d M Y, h:i A" }} PKT</span>
+        </div>
+      </div>
+
+      <!-- ── B. Assignment Summary ───────────────────────────────── -->
+      <div class="assign-summary">
+        <div class="assign-row">
+          <!-- Assignment Route -->
+          <div class="assign-cell">
+            <div class="assign-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="6" x2="6" y1="3" y2="15"/>
+                <circle cx="18" cy="6" r="3"/>
+                <circle cx="6" cy="18" r="3"/>
+                <path d="M18 9a9 9 0 0 1-9 9"/>
+              </svg>
+            </div>
+            <div>
+              <div class="assign-dt">Assignment Route</div>
+              <div class="assign-dd">
+                {% if is_direct %}
+                  Direct from DC
+                  <div style="font-size:11.5px;color:var(--m);font-weight:500;">Direct DC Assignment</div>
+                {% else %}
+                  Through AC
+                {% endif %}
+              </div>
+            </div>
+          </div>
+          <!-- Assigned Officer -->
+          <div class="assign-cell">
+            <div class="assign-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+              </svg>
+            </div>
+            <div>
+              <div class="assign-dt">Assigned Officer</div>
+              <div class="assign-dd">{{ officer_display }}</div>
+            </div>
+          </div>
+          <!-- Report Goes To -->
+          <div class="assign-cell">
+            <div class="assign-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="2" x2="22" y1="22" y2="22"/>
+                <line x1="4" x2="4" y1="10" y2="10"/>
+                <line x1="9" x2="9" y1="10" y2="10"/>
+                <line x1="15" x2="15" y1="10" y2="10"/>
+                <line x1="20" x2="20" y1="10" y2="10"/>
+                <path d="M12 2 2 7h20Z"/>
+              </svg>
+            </div>
+            <div>
+              <div class="assign-dt">Report Goes To</div>
+              <div class="assign-dd">{{ report_recipient_short }}</div>
+            </div>
+          </div>
+        </div>
+        <!-- Next Step -->
+        <div class="assign-next">
+          <span class="assign-next-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+              <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
+            </svg>
+          </span>
+          <span><strong>Next step:</strong> {{ next_step }}</span>
+        </div>
+      </div>
+
+      <!-- Return-for-correction directive card -->
+      {% if active_return_directive %}
+        <section class="return-banner" aria-label="{{ active_return_directive.heading }}" style="padding:16px 18px; margin-bottom:18px; border-radius:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--bad); flex-shrink:0;">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                <path d="M3 3v5h5"/>
+              </svg>
+              <strong style="font-size:15px; color:#991b1b;">{{ active_return_directive.heading }}</strong>
+            </div>
+            <span class="badge b-bad" style="font-size:11.5px; font-weight:700;">Action Required</span>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:6px 16px; font-size:12.5px; color:#7f1d1d; margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid #fecaca;">
+            <div><strong>From:</strong> {{ active_return_directive.sender_display }}</div>
+            <div><strong>To:</strong> {{ active_return_directive.recipient_display }}</div>
+            <div><strong>Date &amp; Time:</strong> {{ active_return_directive.timestamp_pkt }}</div>
+          </div>
+          <div style="font-size:13.5px; line-height:1.65; color:#7f1d1d; background:#fff; border:1px solid #fecaca; border-radius:6px; padding:12px 14px; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;">{% if active_return_directive.has_message %}{{ active_return_directive.message }}{% else %}Returned for further investigation and correction.{% endif %}</div>
+        </section>
+      {% elif return_reason %}
+        <div class="return-banner">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--bad); flex-shrink:0;">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+            </svg>
+            <strong>Report Returned for Correction</strong>
+          </div>
+          <span style="font-size:13px; margin-top:4px; display:block; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;">
+            <strong>Reviewer's reason:</strong> {{ return_reason }}
+          </span>
+        </div>
+      {% endif %}
+
+      <!-- Current Assignment Instructions Section (near case summary) -->
+      {% if current_instruction %}
+        <section class="detail-section" aria-label="{{ current_instruction.heading }}" style="border-left:4px solid var(--g7); margin-bottom:18px;">
+          <div class="section-head" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span class="sh-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                </svg>
+              </span>
+              <h3>{{ current_instruction.heading }}</h3>
+            </div>
+            <span class="badge" style="background:#dcfce7; color:#166534; font-size:11.5px; font-weight:700;">Current Assignment</span>
+          </div>
+          <div class="section-body">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:6px 16px; font-size:12.5px; color:var(--m); margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid var(--b);">
+              <div><strong style="color:var(--g8);">From:</strong> {{ current_instruction.sender_display }}</div>
+              <div><strong style="color:var(--g8);">To:</strong> {{ current_instruction.recipient_display }}</div>
+              <div><strong style="color:var(--g8);">Date &amp; Time:</strong> {{ current_instruction.timestamp_pkt }}</div>
+            </div>
+            {% if current_instruction.reassignment_reason %}
+              <div style="font-size:12.5px; color:var(--t); margin-bottom:8px; padding:8px 10px; background:#f8fafc; border-radius:6px; border:1px solid var(--b); white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;"><strong>Reassignment Reason:</strong> {{ current_instruction.reassignment_reason }}</div>
+            {% endif %}
+            {% if current_instruction.has_message %}
+              <div class="desc-box" style="margin-top:0; background:#f8fafc; border:1px solid var(--b); color:var(--t); font-size:13.5px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;">{{ current_instruction.message }}</div>
+            {% else %}
+              <p style="margin:0; font-size:13.5px; color:var(--m); font-style:italic;">No additional instructions provided.</p>
+            {% endif %}
+
+            {% if not is_direct and dc_instruction %}
+              <div style="margin-top:14px; padding-top:12px; border-top:1px dashed var(--b);">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                  <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <strong style="color:var(--g8); font-size:13.5px;">{{ dc_instruction.heading }} (Supervising Directive)</strong>
+                    <span class="badge" style="background:#f1f5f9; color:#475569; font-size:11px; font-weight:600;">Earlier DC Instruction</span>
+                  </div>
+                  <span style="font-size:12px; color:var(--m);">{{ dc_instruction.timestamp_pkt }}</span>
+                </div>
+                <div style="font-size:12.5px; color:var(--m); margin-bottom:6px;">
+                  <strong style="color:var(--g8);">From:</strong> {{ dc_instruction.sender_display }} &bull;
+                  <strong style="color:var(--g8);">To:</strong> {{ dc_instruction.recipient_display }}
+                </div>
+                {% if dc_instruction.reassignment_reason %}
+                  <div style="font-size:12.5px; color:var(--t); margin-bottom:8px; padding:8px 10px; background:#f8fafc; border-radius:6px; border:1px solid var(--b); white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;"><strong>Reassignment Reason:</strong> {{ dc_instruction.reassignment_reason }}</div>
+                {% endif %}
+                {% if dc_instruction.has_message %}
+                  <div class="desc-box" style="margin-top:0; background:#f0fdf4; border:1px solid #bbf7d0; color:var(--t); font-size:13px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;">{{ dc_instruction.message }}</div>
+                {% else %}
+                  <p style="margin:0; font-size:13px; color:var(--m); font-style:italic;">No additional instructions provided.</p>
+                {% endif %}
+              </div>
+            {% endif %}
+
+            {% if not is_direct %}
+              {% include "includes/earlier_instructions.html" with items=earlier_ac_instructions section_title="Earlier AC Instructions Preserved" %}
+            {% endif %}
+            {% include "includes/earlier_instructions.html" with items=earlier_dc_instructions section_title="Earlier DC Instructions Preserved" %}
+          </div>
+        </section>
+      {% elif dc_instruction %}
+        <section class="detail-section" aria-label="{{ dc_instruction.heading }}" style="border-left:4px solid var(--g7); margin-bottom:18px;">
+          <div class="section-head" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <h3>{{ dc_instruction.heading }}</h3>
+            <span class="badge" style="background:#dcfce7; color:#166534; font-size:11.5px; font-weight:700;">Current Assignment</span>
+          </div>
+          <div class="section-body">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:6px 16px; font-size:12.5px; color:var(--m); margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid var(--b);">
+              <div><strong style="color:var(--g8);">From:</strong> {{ dc_instruction.sender_display }}</div>
+              <div><strong style="color:var(--g8);">To:</strong> {{ dc_instruction.recipient_display }}</div>
+              <div><strong style="color:var(--g8);">Date &amp; Time:</strong> {{ dc_instruction.timestamp_pkt }}</div>
+            </div>
+            {% if dc_instruction.has_message %}
+              <div class="desc-box" style="margin-top:0; background:#f8fafc; border:1px solid var(--b); color:var(--t); font-size:13.5px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;">{{ dc_instruction.message }}</div>
+            {% else %}
+              <p style="margin:0; font-size:13.5px; color:var(--m); font-style:italic;">No additional instructions provided.</p>
+            {% endif %}
+          </div>
+        </section>
+      {% endif %}
+
+      <!-- Mark In Progress action bar -->
+      {% if can_mark_in_progress %}
+        <div class="start-bar">
+          <span style="flex:1;">This case is assigned and ready to begin. Mark it in progress when you start the investigation.</span>
+          <form method="POST" action="{% url 'tehsildar_mark_in_progress' complaint.id %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm"
+              style="background:var(--g7);color:#fff;border-color:var(--g7);display:inline-flex;align-items:center;gap:6px;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="6 3 20 12 6 21 6 3"/>
+              </svg>
+              <span>Mark In Progress</span>
+            </button>
+          </form>
+        </div>
+      {% endif %}
+
+      <!-- ── C & D. Two-column: Complaint Details + Applicant Details ── -->
+      <div class="detail-cols">
+
+        <!-- C. Complaint Details -->
+        <div class="detail-section" style="margin-bottom:0;">
+          <div class="section-head">
+            <span class="sh-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+                <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
+              </svg>
+            </span>
+            <h3>Complaint Details</h3>
+          </div>
+          <div class="section-body">
+            <div class="info-row">
+              <span class="info-label">Category</span>
+              <span class="info-val">{{ complaint.get_category_display }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Location</span>
+              <span class="info-val">{{ complaint.location|default:"—" }}</span>
+            </div>
+            <div class="info-row" style="display:block; padding:7px 0;">
+              <span class="info-label">Description</span>
+              <div class="desc-box">{{ complaint.description|default:"No description provided." }}</div>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Attachments</span>
+              <span class="info-val">
+                {% if complaint.attachment %}
+                  <a href="{% url 'complaint_attachment_download' complaint.id %}" target="_blank" rel="noopener noreferrer"
+                     style="color:var(--g7); font-weight:600; display:inline-flex; align-items:center; gap:5px;">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l7.88-7.88"/>
+                    </svg>
+                    <span>View attachment</span>
+                  </a>
+                {% else %}
+                  <span style="color:var(--m);font-style:italic;">No attachments provided</span>
+                {% endif %}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- D. Applicant Details -->
+        <div class="detail-section" style="margin-bottom:0;">
+          <div class="section-head">
+            <span class="sh-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+              </svg>
+            </span>
+            <h3>Applicant Details</h3>
+          </div>
+          <div class="section-body">
+            {% if complaint.is_overseas and complaint.overseas_info %}
+            <div class="info-row">
+              <span class="info-label">Channel</span>
+              <span class="info-val"><span class="badge b-overseas" style="font-size:11.5px; font-weight:700;">Overseas Portal</span></span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Name</span>
+              <span class="info-val">{{ complaint.overseas_info.applicant_name }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">NICOP / Passport</span>
+              <span class="info-val">{{ complaint.overseas_info.nicop_passport_no }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Country &amp; City</span>
+              <span class="info-val">{{ complaint.overseas_info.country }}{% if complaint.overseas_info.city %} ({{ complaint.overseas_info.city }}){% endif %}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Phone / WhatsApp</span>
+              <span class="info-val">{{ complaint.overseas_info.international_phone }}{% if complaint.overseas_info.has_alternative_phone %} <span style="font-size:11px; color:#92400e; background:#fef3c7; border:1px solid #fde68a; border-radius:4px; padding:1px 6px; margin-left:4px; font-weight:600;">Unverified</span>{% endif %}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Email</span>
+              <span class="info-val normal">{{ complaint.overseas_info.contact_email }}{% if complaint.overseas_info.has_alternative_email or not complaint.overseas_info.is_contact_email_verified %} <span style="font-size:11px; color:#92400e; background:#fef3c7; border:1px solid #fde68a; border-radius:4px; padding:1px 6px; margin-left:4px; font-weight:600;">Unverified</span>{% endif %}</span>
+            </div>
+            {% else %}
+            <div class="info-row">
+              <span class="info-label">Name</span>
+              <span class="info-val">{{ complaint.citizen.full_name }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">CNIC</span>
+              <span class="info-val">{{ complaint.citizen.formatted_cnic|default:"Not provided" }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Phone</span>
+              <span class="info-val">{{ complaint.citizen.phone|default:"Not provided" }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Email</span>
+              <span class="info-val normal">
+                {% if complaint.citizen.email %}
+                  {{ complaint.citizen.email }}
+                {% else %}
+                  <span style="color:var(--m);">Not provided</span>
+                {% endif %}
+              </span>
+            </div>
+            {% endif %}
+            <!-- Tehsil and Department meta-badges -->
+            <div style="margin-top:12px; display:flex; flex-wrap:wrap; gap:4px;">
+              {% if complaint.get_tehsil_display %}
+                <span class="meta-badge">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/>
+                    <circle cx="12" cy="10" r="3"/>
+                  </svg>
+                  <span>Tehsil: {{ complaint.get_tehsil_display }}</span>
+                </span>
+              {% endif %}
+              {% if complaint.department %}
+                <span class="meta-badge">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/>
+                    <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/>
+                    <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/>
+                    <path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>
+                  </svg>
+                  <span>{{ complaint.department.name }}</span>
+                </span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+      </div><!-- end .detail-cols -->
+
+      <!-- Assignment details sub-card (between columns and progress) -->
+      {% if complaint.assigned_tehsildar or complaint.assigned_ac %}
+        <div class="detail-section">
+          <div class="section-head">
+            <span class="sh-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
+              </svg>
+            </span>
+            <h3>Assignment Details</h3>
+          </div>
+          <div class="section-body">
+            {% if complaint.assigned_tehsildar %}
+              <div class="info-row">
+                <span class="info-label">Officer</span>
+                <span class="info-val">{{ officer_display }}</span>
+              </div>
+            {% endif %}
+            {% if complaint.get_tehsil_display %}
+              <div class="info-row">
+                <span class="info-label">Tehsil</span>
+                <span class="info-val">{{ complaint.get_tehsil_display }}</span>
+              </div>
+            {% endif %}
+            {% if not is_direct and complaint.ac %}
+              <div class="info-row">
+                <span class="info-label">AC Office</span>
+                <span class="info-val">{{ complaint.ac }}</span>
+              </div>
+            {% endif %}
+            {% if complaint.department %}
+              <div class="info-row">
+                <span class="info-label">Department</span>
+                <span class="info-val">{{ complaint.department.name }}</span>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+
+      <!-- ── E. Add Progress Update ──────────────────────────────── -->
+      {% if can_add_progress %}
+        <div class="detail-section">
+          <div class="section-head">
+            <span class="sh-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9"/>
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+              </svg>
+            </span>
+            <h3>Add Progress Update</h3>
+          </div>
+          <div class="section-body">
+            <p class="progress-hint">Record a visit, verification, or other investigation activity.</p>
+            <form method="POST" action="{% url 'tehsildar_add_progress_update' complaint.id %}">
+              {% csrf_token %}
+              <div class="form-field">
+                <textarea name="notes" rows="3"
+                  placeholder="Enter a progress update (e.g. site visit, verification activity, or other action taken)…"
+                  aria-label="Progress update notes"
+                  style="width:100%;resize:vertical;"></textarea>
+              </div>
+              <button type="submit" class="btn btn-sm"
+                style="background:var(--g7);color:#fff;border-color:var(--g7);display:inline-flex;align-items:center;gap:6px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/>
+                  <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/>
+                  <path d="M7 3v4a1 1 0 0 0 1 1h7"/>
+                </svg>
+                <span>Save Update</span>
+              </button>
+            </form>
+            {% if progress_updates %}
+              <div class="prev-updates">
+                {% for upd in progress_updates %}
+                  <div class="upd-entry">
+                    <div class="upd-meta">
+                      {{ upd.author.full_name }} &bull; {{ upd.created_at|date:"d M Y, h:i A" }} PKT
+                    </div>
+                    <div style="font-size:13.5px;">{{ upd.notes }}</div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+
+      <!-- ── F. Investigation Report ─────────────────────────────── -->
+      <div class="detail-section">
+        <div class="section-head">
+          <span class="sh-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+              <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
+              <path d="m9 15 2 2 4-4"/>
+            </svg>
+          </span>
+          <div class="rpt-header" style="flex:1;">
+            <h3>Investigation Report</h3>
+            {% if can_submit %}
+              <button form="investigationReportForm" type="submit" id="btnSubmitReportTop"
+                class="btn btn-sm"
+                style="background:var(--g7);color:#fff;border-color:var(--g7);font-size:12px;padding:5px 12px;display:inline-flex;align-items:center;gap:6px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m22 2-7 20-4-9-9-4Z"/>
+                  <path d="M22 2 11 13"/>
+                </svg>
+                <span>{{ submit_button_label }}</span>
+              </button>
+            {% endif %}
+          </div>
+        </div>
+        <div class="section-body">
+
+          {% if can_submit %}
+            <!-- Hint text -->
+            <p class="rpt-hint">
+              {% if is_direct %}
+                Your report will be reviewed by the Deputy Commissioner for a final decision.
+              {% else %}
+                Your report will be reviewed by {{ report_recipient_short }} before it goes to DC for a final decision.
+              {% endif %}
+            </p>
+
+            <form method="POST"
+                  action="{% url 'tehsildar_submit_report' complaint.id %}"
+                  enctype="multipart/form-data"
+                  id="investigationReportForm">
+              {% csrf_token %}
+
+              <!-- Show form-level errors -->
+              {% if form.non_field_errors %}
+                <div class="note" style="background:#fde8e8;border-color:var(--bad);color:var(--bad);margin-bottom:12px;">
+                  {{ form.non_field_errors }}
+                </div>
+              {% endif %}
+
+              <!-- Investigation Findings -->
+              <div class="form-field">
+                <label class="field-label" for="id_findings">
+                  Investigation Findings <span class="req">*</span>
+                </label>
+                <textarea id="id_findings" name="findings" rows="5" required
+                  placeholder="Enter detailed investigation findings, on-ground verification notes, and factual determinations…"
+                  aria-required="true">{% if form %}{{ form.findings.value|default:"" }}{% endif %}</textarea>
+                {% if form.findings.errors %}
+                  <div class="form-error">{{ form.findings.errors|join:", " }}</div>
+                {% endif %}
+              </div>
+
+              <!-- Actions Taken & Recommendation -->
+              <div class="form-field">
+                <label class="field-label" for="id_summary">
+                  Actions Taken &amp; Recommendation <span class="req">*</span>
+                </label>
+                <textarea id="id_summary" name="summary" rows="4" required
+                  placeholder="Describe actions taken and state recommended outcome or resolution…"
+                  aria-required="true">{% if form %}{{ form.summary.value|default:"" }}{% endif %}</textarea>
+                {% if form.summary.errors %}
+                  <div class="form-error">{{ form.summary.errors|join:", " }}</div>
+                {% endif %}
+              </div>
+
+              <!-- Supporting Evidence (optional) -->
+              <div class="form-field">
+                <label class="field-label" for="id_attachment">
+                  Supporting Evidence <span style="font-weight:400;color:var(--m);">(Optional)</span>
+                </label>
+                <input type="file" id="id_attachment" name="attachment"
+                       accept=".pdf,.jpg,.jpeg,.png"
+                       aria-label="Upload supporting evidence">
+                <div class="field-hint">PDF, JPG or PNG — Maximum 5 MB</div>
+                {% if form.attachment.errors %}
+                  <div class="form-error">{{ form.attachment.errors|join:", " }}</div>
+                {% endif %}
+              </div>
+
+              <!-- Submit button (bottom) -->
+              <button type="submit" id="btnSubmitReport" class="btn"
+                style="background:var(--g7);color:#fff;border-color:var(--g7);margin-top:4px;display:inline-flex;align-items:center;gap:8px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m22 2-7 20-4-9-9-4Z"/>
+                  <path d="M22 2 11 13"/>
+                </svg>
+                <span>{{ submit_button_label }}</span>
+              </button>
+            </form>
+
+            <!-- Previous report versions (shown when resubmitting after return) -->
+            {% if reports %}
+              <div class="rpt-version-history" style="margin-top:20px;">
+                <div style="font-size:12px;font-weight:600;color:var(--m);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">
+                  Previous Report Versions
+                </div>
+                {% for r in reports %}
+                  <div class="rpt-version-entry">
+                    <div class="rpt-version-head">
+                      Version {{ r.version }} &bull;
+                      {{ r.submitted_at|date:"d M Y, h:i A" }} PKT &bull;
+                      {{ r.submitted_by.full_name }}
+                      {% if r.status == 'RETURNED' %}&bull; <span style="color:var(--bad);">Returned</span>{% endif %}
+                    </div>
+                    <details>
+                      <summary style="cursor:pointer;font-size:12px;color:var(--m);padding:6px 12px;">
+                        Show report content
+                      </summary>
+                      <div class="rpt-version-body">
+                        <strong>Findings:</strong> {{ r.findings }}<br><br>
+                        <strong>Actions &amp; Recommendation:</strong> {{ r.summary }}
+                        {% if r.return_reason %}
+                          <br><br><strong style="color:var(--bad);">Return reason:</strong> {{ r.return_reason }}
+                        {% endif %}
+                        {% if r.ac_remarks %}
+                          <div style="margin-top:8px;background:#fef3c7;border-left:3px solid #d97706;padding:8px 12px;font-size:13px;border-radius:0 4px 4px 0;">
+                            <strong>AC Remarks:</strong> {{ r.ac_remarks }}
+                          </div>
+                        {% endif %}
+                      </div>
+                    </details>
+                  </div>
+                {% endfor %}
+              </div>
+            {% endif %}
+
+          {% else %}
+            <!-- Report already submitted or case closed -->
+            {% if reports %}
+              {% with latest=reports.0 %}
+                <div class="rpt-status-row">
+                  {% if latest.status == 'SUBMITTED' %}
+                    <span class="badge b-prog" style="display:inline-flex;align-items:center;gap:5px;">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m22 2-7 20-4-9-9-4Z"/>
+                        <path d="M22 2 11 13"/>
+                      </svg>
+                      <span>Submitted — Awaiting Review</span>
+                    </span>
+                  {% elif latest.status == 'ACCEPTED' %}
+                    <span class="badge b-done" style="display:inline-flex;align-items:center;gap:5px;">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"/>
+                        <path d="m9 12 2 2 4-4"/>
+                      </svg>
+                      <span>Accepted</span>
+                    </span>
+                  {% elif latest.status == 'RETURNED' %}
+                    <span class="badge b-bad" style="display:inline-flex;align-items:center;gap:5px;">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                        <path d="M3 3v5h5"/>
+                      </svg>
+                      <span>Returned for Correction</span>
+                    </span>
+                  {% elif latest.status == 'REJECTED' %}
+                    <span class="badge b-bad" style="display:inline-flex;align-items:center;gap:5px;">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"/>
+                        <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
+                      </svg>
+                      <span>Rejected</span>
+                    </span>
+                  {% endif %}
+                  <span style="font-size:12px;color:var(--m);">
+                    Submitted by {{ latest.submitted_by.full_name }}
+                    on {{ latest.submitted_at|date:"d M Y, h:i A" }} PKT
+                    &bull; Recipient: {{ report_recipient_short }}
+                  </span>
+                </div>
+
+                {% if latest.status == 'RETURNED' or latest.return_reason %}
+                  <div class="return-banner" style="margin-bottom:12px;">
+                    <strong>Returned:</strong>
+                    {{ latest.return_reason|default:latest.ac_remarks }}
+                  </div>
+                {% elif latest.ac_remarks %}
+                  <div style="margin-bottom:12px;background:#f0fdf4;border-left:4px solid var(--g7);padding:10px 14px;font-size:13px;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;">
+                    <strong style="color:var(--g8);">AC Endorsement Remarks:</strong> {{ latest.ac_remarks }}
+                  </div>
+                {% endif %}
+                {% if latest.dc_remarks %}
+                  <div class="note" style="margin-bottom:12px;">
+                    <strong>DC Decision:</strong> {{ latest.dc_remarks }}
+                  </div>
+                {% endif %}
+
+                <!-- Report content display -->
+                <div class="rpt-display">
+                  <div class="rpt-display-label">Investigation Findings</div>
+                  <div class="rpt-display-val">{{ latest.findings }}</div>
+                </div>
+                <div class="rpt-display">
+                  <div class="rpt-display-label">Actions Taken &amp; Recommendation</div>
+                  <div class="rpt-display-val">{{ latest.summary }}</div>
+                </div>
+                {% if latest.attachment %}
+                  <div class="rpt-display">
+                    <div class="rpt-display-label">Supporting Evidence</div>
+                    <div class="rpt-display-val">
+                      <a href="{% url 'investigation_evidence_download' latest.id %}" target="_blank" rel="noopener noreferrer"
+                         style="color:var(--g7); font-weight:600; display:inline-flex; align-items:center; gap:5px;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l7.88-7.88"/>
+                        </svg>
+                        <span>View attached file</span>
+                      </a>
+                    </div>
+                  </div>
+                {% endif %}
+              {% endwith %}
+
+              <!-- Previous versions -->
+              {% if reports|length > 1 %}
+                <div class="rpt-version-history">
+                  <div style="font-size:12px;font-weight:600;color:var(--m);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">
+                    Previous Versions
+                  </div>
+                  {% for r in reports|slice:"1:" %}
+                    <div class="rpt-version-entry">
+                      <div class="rpt-version-head">
+                        Version {{ r.version }} &bull;
+                        {{ r.submitted_at|date:"d M Y, h:i A" }} PKT &bull;
+                        {{ r.submitted_by.full_name }}
+                        {% if r.status == 'RETURNED' %}&bull; <span style="color:var(--bad);">Returned</span>{% endif %}
+                      </div>
+                      <details>
+                        <summary style="cursor:pointer;font-size:12px;color:var(--m);padding:6px 12px;">
+                          Show report content
+                        </summary>
+                        <div class="rpt-version-body">
+                          <strong>Findings:</strong> {{ r.findings }}<br><br>
+                          <strong>Actions &amp; Recommendation:</strong> {{ r.summary }}
+                          {% if r.return_reason %}
+                            <br><br><strong style="color:var(--bad);">Return reason:</strong> {{ r.return_reason }}
+                          {% endif %}
+                          {% if r.ac_remarks %}
+                            <div style="margin-top:8px;background:#fef3c7;border-left:3px solid #d97706;padding:8px 12px;font-size:13px;border-radius:0 4px 4px 0;">
+                              <strong>AC Remarks:</strong> {{ r.ac_remarks }}
+                              {% if r.ac_reviewed_at %}<span style="color:var(--m);font-size:12px;margin-left:6px;">— {{ r.ac_reviewed_at|date:"d M Y, h:i A" }}</span>{% endif %}
+                            </div>
+                          {% endif %}
+                          {% if r.dc_remarks %}
+                            <div style="margin-top:8px;background:#fffbeb;border-left:3px solid var(--warn);padding:8px 12px;font-size:13px;border-radius:0 4px 4px 0;">
+                              <strong>DC Directives:</strong> {{ r.dc_remarks }}
+                              {% if r.dc_reviewed_at %}<span style="color:var(--m);font-size:12px;margin-left:6px;">— {{ r.dc_reviewed_at|date:"d M Y, h:i A" }}</span>{% endif %}
+                            </div>
+                          {% endif %}
+                        </div>
+                      </details>
+                    </div>
+                  {% endfor %}
+                </div>
+              {% endif %}
+
+            {% elif complaint.is_officially_resolved %}
+              <p style="color:var(--m);font-size:13.5px;">This complaint has been officially resolved by the DC.</p>
+            {% elif complaint.status == 'REJECTED' %}
+              <p style="color:var(--m);font-size:13.5px;">This complaint has been closed.</p>
+            {% else %}
+              <p style="color:var(--m);font-size:13.5px;">No investigation report submitted yet.</p>
+            {% endif %}
+          {% endif %}
+
+        </div>
+      </div>
+
+      <!-- ── G. Case History ─────────────────────────────────────── -->
+      <div class="detail-section">
+        <div class="section-head">
+          <span class="sh-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <polyline points="12 6 12 12 16 14"/>
+            </svg>
+          </span>
+          <h3>Case History</h3>
+          <span style="font-size:12px;color:var(--m);margin-left:auto;">Newest first</span>
+        </div>
+        <div class="section-body">
+          <div class="case-timeline">
+            {% for entry in staff_history_entries %}
+              <div class="tl-entry">
+                <div class="tl-entry-row" style="align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                  <div style="flex:1; min-width:0;">
+                    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
+                      <span class="tl-action">{{ entry.title }}</span>
+                      {% if entry.history_badge %}
+                        {% if entry.is_current_assignment %}
+                          <span class="badge" style="background:#dcfce7; color:#166534; font-size:11px; font-weight:700;">{{ entry.history_badge }}</span>
+                        {% else %}
+                          <span class="badge" style="background:#f1f5f9; color:#475569; font-size:11px; font-weight:600;">{{ entry.history_badge }}</span>
+                        {% endif %}
+                      {% endif %}
+                    </div>
+                    <div class="tl-meta" style="margin-top:2px;">
+                      <span><strong>From:</strong> {{ entry.sender_display }}</span>
+                      {% if entry.recipient_display %}
+                        &bull; <span><strong>To:</strong> {{ entry.recipient_display }}</span>
+                      {% endif %}
+                      &bull; <span>{{ entry.timestamp_pkt }}</span>
+                    </div>
+                    {% if entry.public_note %}
+                      <div class="tl-note tl-public" style="margin-top:6px;">{{ entry.public_note }}</div>
+                    {% endif %}
+                    {% if entry.reassignment_reason %}
+                      <div class="tl-note" style="margin-top:6px; background:#f8fafc; border:1px solid var(--b); padding:8px 10px; border-radius:6px; font-size:12.5px; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;"><strong>Reassignment Reason:</strong> {{ entry.reassignment_reason }}</div>
+                    {% endif %}
+                    {% if entry.has_message %}
+                      <div class="tl-note tl-internal" style="margin-top:6px; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;">
+                        <small style="color:var(--g8); font-weight:700; display:block; margin-bottom:2px;">{{ entry.staff_label }}:</small>{{ entry.staff_message }}
+                      </div>
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+            {% empty %}
+              <p style="color:var(--m);font-size:13.5px;">No workflow history recorded yet.</p>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="copy">&copy; 2026 Office of the Deputy Commissioner Mirpur. All rights reserved. &bull; Official Staff Portal</div>
+    </div>
+  </footer>
+
+  <script>
+    // Prevent duplicate report submission
+    (function () {
+      var form = document.getElementById('investigationReportForm');
+      if (!form) return;
+      var btns = [
+        document.getElementById('btnSubmitReport'),
+        document.getElementById('btnSubmitReportTop')
+      ];
+      form.addEventListener('submit', function () {
+        btns.forEach(function (btn) {
+          if (btn) { btn.disabled = true; btn.textContent = 'Submitting…'; }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

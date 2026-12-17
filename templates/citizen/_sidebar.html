@@ -1,0 +1,58 @@
+{% load static %}
+<aside class="sidebar" id="citizenSidebar" aria-label="Citizen Account Navigation">
+  <div class="sidebar-header-mobile">
+    <div class="sidebar-mobile-brand">
+      <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJK Logo" width="28" height="28">
+      <span class="sidebar-title">Citizen Account</span>
+    </div>
+    <button type="button" class="sidebar-close-btn" id="citizenSidebarClose"
+      aria-label="Close navigation menu">&times;</button>
+  </div>
+
+  <h4 class="sidebar-heading">Citizen Account</h4>
+  <nav class="sidebar-nav">
+    <a href="{% url 'citizen_dashboard' %}"
+      class="sidebar-link {% if request.resolver_match.url_name == 'citizen_dashboard' %}active{% endif %}">
+      Dashboard
+    </a>
+    <a href="{% url 'complaint' %}"
+      class="sidebar-link {% if request.resolver_match.url_name == 'complaint' %}active{% endif %}">
+      File New Complaint
+    </a>
+    <a href="{% url 'track' %}"
+      class="sidebar-link {% if request.resolver_match.url_name == 'track' %}active{% endif %}">
+      Track Status
+    </a>
+    <a href="{% url 'citizen_profile' %}"
+      class="sidebar-link {% if request.resolver_match.url_name in 'citizen_profile citizen_change_password' %}active{% endif %}">
+      My Profile
+    </a>
+    <a href="{% url 'overseas' %}"
+      class="sidebar-link {% if request.resolver_match.url_name == 'overseas' %}active{% endif %}">
+      Overseas Portal
+    </a>
+    <a href="{% url 'overseas_verification_status' %}"
+      class="sidebar-link {% if request.resolver_match.url_name in 'overseas_verification_status overseas_verification_apply' %}active{% endif %}">
+      Overseas Verification
+    </a>
+    <a href="{% url 'announcements' %}"
+      class="sidebar-link {% if request.resolver_match.url_name == 'announcements' %}active{% endif %}">
+      Announcements
+    </a>
+  </nav>
+
+  <div class="sidebar-footer-action">
+    {% if request.user.is_authenticated %}
+    <form method="POST" action="{% url 'logout' %}" style="display:block; width:100%; margin:0;">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline sidebar-logout-btn">
+        Logout
+      </button>
+    </form>
+    {% else %}
+    <a href="{% url 'login' %}" class="btn btn-outline sidebar-logout-btn">
+      Login
+    </a>
+    {% endif %}
+  </div>
+</aside>

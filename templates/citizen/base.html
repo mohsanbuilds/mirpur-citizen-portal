@@ -1,0 +1,94 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}Citizen Portal | Mirpur Citizen Portal{% endblock %}</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=3.6">
+  {% block extra_css %}{% endblock %}
+</head>
+
+<body class="citizen-body">
+  <!-- Government Branding / Logo Header -->
+  <header class="header">
+    <div class="container">
+      <div class="brand">
+        <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&amp;K Logo">
+        <div>
+          <h1>Mirpur Citizen Portal</h1>
+          <p>Office of the Deputy Commissioner, Mirpur</p>
+        </div>
+      </div>
+      <div class="brand citizen-brand-right">
+        <div class="citizen-header-user" style="text-align:right;">
+          <h1 style="font-size:20px;color:var(--g8);line-height:1.2;margin:0;">Citizen Portal</h1>
+          <p class="citizen-header-cnic"
+            style="font-size:13px;color:var(--m);margin-top:3px;font-weight:600;letter-spacing:0.3px;">
+            {% block citizen_header_subtitle %}
+            {% if request.user.is_authenticated and request.user.cnic %}
+            CNIC: {{ request.user.cnic }}
+            {% else %}
+            District Mirpur, AJ&amp;K
+            {% endif %}
+            {% endblock %}
+          </p>
+        </div>
+        {% if request.user.is_authenticated %}
+        {% if request.user.profile_picture %}
+        <img src="{% url 'citizen_profile_avatar' %}" alt="{{ request.user.full_name }}"
+          class="citizen-header-avatar-img">
+        {% else %}
+        <div class="citizen-header-avatar-auto" title="{{ request.user.full_name }}"
+          aria-label="{{ request.user.full_name }}">
+          <span>{{ request.user.initials }}</span>
+        </div>
+        {% endif %}
+        {% else %}
+        <img src="{% static 'assets/dc-logo.png' %}" alt="DC Office Logo">
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Action Bar for Citizen Drawer (Hidden on Desktop) -->
+  <div class="citizen-mobile-bar" role="region" aria-label="Mobile Navigation Bar">
+    <button type="button" class="citizen-menu-btn" id="citizenMenuBtn" aria-expanded="false"
+      aria-controls="citizenSidebar" aria-label="Open citizen navigation menu">
+      <svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" fill="currentColor">
+        <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" />
+      </svg>
+      <span>Menu</span>
+    </button>
+    <span class="citizen-mobile-badge">Citizen Account</span>
+  </div>
+
+  <!-- Mobile Drawer Backdrop -->
+  <div class="citizen-backdrop" id="citizenBackdrop" aria-hidden="true"></div>
+
+  <!-- Shared Citizen Layout (Sidebar + Main Content) -->
+  <div class="dash citizen-dash">
+    {% include 'citizen/_sidebar.html' %}
+
+    <main class="main" id="mainContent" role="main">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  {% include 'citizen/_footer.html' %}
+
+  <script src="{% static 'js/csrf-sync.js' %}"></script>
+  <!-- Citizen Mobile Navigation Controller -->
+  <script src="{% static 'js/citizen-drawer.js' %}?v=3.0"></script>
+
+  {% if request.user.is_authenticated and request.user.role == 'CITIZEN' %}
+  {% include 'citizen/_session_modal.html' %}
+  <script src="{% static 'js/citizen-session.js' %}?v=1.0"></script>
+  {% endif %}
+
+  {% block extra_js %}{% endblock %}
+</body>
+
+</html>

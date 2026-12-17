@@ -1,0 +1,515 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Edit Officer | Super Admin | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+  <style>
+    .edit-card {
+      background: var(--w);
+      border: 1px solid var(--b);
+      border-radius: var(--r);
+      padding: 26px;
+      max-width: 840px;
+      box-shadow: var(--sh);
+    }
+    .note-msg { max-width: 840px; margin-bottom: 16px; border-left-color: var(--g7); }
+    .note-msg.is-error { border-left-color: var(--bad); }
+    .note-msg.is-warn { border-left-color: var(--warn); }
+    .form-section {
+      border: 1px solid #e3efe7;
+      background: #fbfdfc;
+      border-radius: 8px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+    .form-section-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--g8);
+      margin: 0 0 12px 0;
+    }
+    .edit-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 18px;
+    }
+    .field { display: flex; flex-direction: column; min-width: 0; }
+    .field.full-span { grid-column: 1 / -1; }
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--t);
+      margin-bottom: 5px;
+    }
+    .field input[type="text"],
+    .field input[type="tel"],
+    .field input[type="email"],
+    .field select {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      font-size: 13.5px;
+      color: var(--t);
+      background: var(--w);
+    }
+    .field input:focus,
+    .field select:focus {
+      outline: none;
+      border-color: var(--g7);
+      box-shadow: 0 0 0 3px rgba(20, 112, 58, 0.14);
+    }
+    .field.has-error input,
+    .field.has-error select {
+      border-color: var(--bad);
+      background: #fffafa;
+    }
+    .field-hint {
+      font-size: 11.5px;
+      color: var(--m);
+      margin-top: 4px;
+      line-height: 1.4;
+    }
+    .field-error {
+      font-size: 12px;
+      color: var(--bad);
+      font-weight: 600;
+      margin-top: 4px;
+    }
+    .cnic-display {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 7px;
+      padding: 9px 12px;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #166534;
+    }
+    .jurisdiction-info-box {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 7px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: #166534;
+      line-height: 1.45;
+    }
+    .tehsil-pill-list {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .tehsil-pill {
+      display: inline-block;
+      background: var(--w);
+      border: 1px solid #86efac;
+      color: #166534;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 10px;
+      border-radius: 999px;
+    }
+    .warning-banner {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-left: 4px solid #d97706;
+      border-radius: 7px;
+      padding: 11px 14px;
+      font-size: 13px;
+      color: #92400e;
+      margin-bottom: 16px;
+      max-width: 840px;
+      line-height: 1.5;
+    }
+    .info-banner {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-left: 4px solid var(--g7);
+      border-radius: 7px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: #166534;
+      margin-bottom: 18px;
+      max-width: 840px;
+      line-height: 1.45;
+    }
+    @media (max-width: 768px) {
+      .edit-card { padding: 16px; }
+      .edit-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="container">
+      <div class="brand">
+        <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&K Logo">
+        <div>
+          <h1>Mirpur Citizen Portal</h1>
+          <p>Office of the Deputy Commissioner, Mirpur</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash">
+    {% include "staff/includes/admin_sidebar.html" %}
+
+    <main class="main">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px;">
+        <a href="{% url 'officers_management' %}" class="btn btn-outline" style="font-size:13px;padding:7px 14px;">&larr; Back to Officers</a>
+        <div>
+          <h2 style="margin:0;color:var(--g9);font-size:21px;">Edit Officer: {{ edit_officer.full_name }}</h2>
+          <p style="margin:2px 0 0;color:var(--m);font-size:13px;">Update profile details, administrative role, jurisdiction, or active status.</p>
+        </div>
+      </div>
+
+      {% if messages %}
+        {% for message in messages %}
+          <div class="note note-msg{% if 'error' in message.tags %} is-error{% elif 'warning' in message.tags %} is-warn{% endif %}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      {% endif %}
+
+      <div class="info-banner">
+        <strong>Audit &amp; Password Policy:</strong> CNIC is a permanent identifier and cannot be modified. Role, jurisdiction, email, and status updates are recorded in the administrative audit trail. To change an officer's password, use the <strong>Reset Password</strong> action on the Officer Account Management page.
+      </div>
+
+      {% if open_assignments_count > 0 %}
+        <div class="warning-banner">
+          <strong>Active Complaint Assignments ({{ open_assignments_count }}):</strong>
+          {{ edit_officer.full_name }} currently holds {{ open_assignments_count }} open complaint assignment{{ open_assignments_count|pluralize }}
+          ({{ open_assignment_refs|join:", " }}). Changing this officer's role, jurisdiction, or active status will preserve all historical complaint records and audit logs, while immediately refreshing active sessions. Review or reassign active complaints after saving if needed.
+        </div>
+      {% endif %}
+
+      <div class="edit-card">
+        {% if form.errors %}
+          <div class="note" role="alert" style="border-left-color:var(--bad);margin-bottom:16px;">
+            <strong>Changes could not be saved.</strong> Please correct the highlighted fields below.
+            {% if form.non_field_errors %}
+              <div style="margin-top:6px;">
+                {% for err in form.non_field_errors %}
+                  <div>{{ err }}</div>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </div>
+        {% endif %}
+
+        <form method="POST" action="{% url 'officer_edit' edit_officer.id %}" id="editOfficerForm" autocomplete="off">
+          {% csrf_token %}
+
+          <!-- Group 1: Officer Details -->
+          <div class="form-section">
+            <h3 class="form-section-title">1. Officer Details</h3>
+            <div class="edit-grid">
+              <div class="field">
+                <label>CNIC (Immutable)</label>
+                <div class="cnic-display">{{ edit_officer.formatted_cnic|default:edit_officer.cnic }}</div>
+                <div class="field-hint">Permanent national identity number assigned at creation.</div>
+              </div>
+
+              <div class="field {% if form.full_name.errors %}has-error{% endif %}">
+                <label for="id_full_name">Full Name *</label>
+                <input
+                  type="text"
+                  id="id_full_name"
+                  name="full_name"
+                  required
+                  maxlength="150"
+                  autocomplete="off"
+                  value="{{ form.full_name.value|default:'' }}"
+                >
+                {% if form.full_name.errors %}
+                  <div class="field-error">{{ form.full_name.errors.0 }}</div>
+                {% endif %}
+              </div>
+
+              <div class="field {% if form.phone.errors %}has-error{% endif %}">
+                <label for="id_phone">Phone Number *</label>
+                <input
+                  type="tel"
+                  id="id_phone"
+                  name="phone"
+                  required
+                  maxlength="20"
+                  inputmode="tel"
+                  autocomplete="off"
+                  value="{{ form.phone.value|default:'' }}"
+                >
+                {% if form.phone.errors %}
+                  <div class="field-error">{{ form.phone.errors.0 }}</div>
+                {% endif %}
+              </div>
+
+              <div class="field {% if form.email.errors %}has-error{% endif %}">
+                <label for="id_email">Email Address *</label>
+                <input
+                  type="email"
+                  id="id_email"
+                  name="email"
+                  required
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  placeholder="officer@mirpur.ajk.gov.pk"
+                  value="{{ form.email.value|default:'' }}"
+                >
+                {% if form.email.errors %}
+                  <div class="field-error">{{ form.email.errors.0 }}</div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
+          <!-- Group 2: Role & Jurisdiction -->
+          <div class="form-section">
+            <h3 class="form-section-title">2. Role &amp; Jurisdiction</h3>
+            <div class="edit-grid">
+              <div class="field {% if form.role.errors %}has-error{% endif %}">
+                <label for="id_role">Officer Role *</label>
+                {% with current_role=form.role.value|default:edit_officer.role %}
+                  {% if edit_officer.role == 'SUPER_ADMIN' %}
+                    <input type="hidden" name="role" value="SUPER_ADMIN">
+                    <select id="id_role" disabled aria-disabled="true">
+                      <option value="SUPER_ADMIN" selected>Super Admin</option>
+                    </select>
+                    <div class="field-hint">Super Administrator role cannot be reassigned here.</div>
+                  {% else %}
+                    <select name="role" id="id_role" required>
+                      <option value="">Select Role</option>
+                      <option value="DC" {% if current_role == 'DC' %}selected{% endif %}>Deputy Commissioner (DC)</option>
+                      <option value="AC" {% if current_role == 'AC' %}selected{% endif %}>Assistant Commissioner (AC)</option>
+                      <option value="TEHSILDAR" {% if current_role == 'TEHSILDAR' %}selected{% endif %}>Tehsildar</option>
+                    </select>
+                  {% endif %}
+                {% endwith %}
+                {% if form.role.errors %}
+                  <div class="field-error">{{ form.role.errors.0 }}</div>
+                {% endif %}
+              </div>
+
+              <div class="field" id="dcJurisdictionBanner" style="display:none;">
+                <label>Assigned Jurisdiction</label>
+                <div class="jurisdiction-info-box">
+                  <strong>District Mirpur (District-Wide Jurisdiction)</strong><br>
+                  <span>Covers all subdivisions and tehsils across Mirpur. No AC or Tehsil selection is required.</span>
+                </div>
+              </div>
+
+              <div class="field {% if form.ac_jurisdiction.errors %}has-error{% endif %}" id="acJurisdictionField" style="display:none;">
+                <label for="id_ac_jurisdiction">AC Jurisdiction *</label>
+                <select name="ac_jurisdiction" id="id_ac_jurisdiction">
+                  <option value="">Select AC Jurisdiction</option>
+                  {% for ac in form.ac_jurisdiction.field.queryset %}
+                    <option value="{{ ac.pk }}" {% if form.ac_jurisdiction.value|stringformat:"s" == ac.pk|stringformat:"s" %}selected{% endif %}>{{ ac.name }}</option>
+                  {% endfor %}
+                </select>
+                {% if form.ac_jurisdiction.errors %}
+                  <div class="field-error">{{ form.ac_jurisdiction.errors.0 }}</div>
+                {% endif %}
+              </div>
+
+              <div class="field full-span" id="acCoveredTehsilsBox" style="display:none;">
+                <div class="jurisdiction-info-box">
+                  <div style="font-weight:600;">Covered Tehsils (from Location Configuration):</div>
+                  <div id="acCoveredTehsilsContent" style="margin-top:3px;">Select an AC jurisdiction above to view its associated tehsils.</div>
+                </div>
+              </div>
+
+              <div class="field {% if form.tehsil_jurisdiction.errors %}has-error{% endif %}" id="tehsilJurisdictionField" style="display:none;">
+                <label for="id_tehsil_jurisdiction">Associated Tehsil *</label>
+                <select
+                  name="tehsil_jurisdiction"
+                  id="id_tehsil_jurisdiction"
+                  data-initial="{{ form.tehsil_jurisdiction.value|default:'' }}"
+                >
+                  <option value="">Select Tehsil</option>
+                  {% for t in form.tehsil_jurisdiction.field.queryset %}
+                    <option value="{{ t.pk }}" {% if form.tehsil_jurisdiction.value|stringformat:"s" == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.name }}</option>
+                  {% endfor %}
+                </select>
+                <div class="field-hint">Only tehsils belonging to the selected AC jurisdiction are available.</div>
+                {% if form.tehsil_jurisdiction.errors %}
+                  <div class="field-error">{{ form.tehsil_jurisdiction.errors.0 }}</div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
+          <!-- Group 3: Account Status -->
+          <div class="form-section">
+            <h3 class="form-section-title">3. Account Status</h3>
+            {% if edit_officer.is_archived %}
+              <div class="warning-banner" style="margin-bottom:0;">
+                <strong>Archived Officer Account:</strong>
+                This officer account is currently <strong>Archived</strong>{% if edit_officer.archived_at %} (since {{ edit_officer.archived_at|date:"d M Y" }}){% endif %} and remains inactive for sign-in and new complaint assignments while preserving historical records. To re-enable access, first use <strong>Restore Officer</strong> on the Officer Account Management page (which restores the account as Inactive), and then use <strong>Activate</strong>.
+              </div>
+            {% elif is_self or is_last_super_admin %}
+              <input type="hidden" name="is_active" value="on">
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--m);">
+                <input type="checkbox" checked disabled style="width:auto;">
+                Active Account (Protected)
+              </label>
+              <div class="field-hint">
+                {% if is_self %}
+                  Your current Super Administrator account cannot be deactivated by itself.
+                {% else %}
+                  The last active Super Administrator account cannot be deactivated.
+                {% endif %}
+              </div>
+            {% else %}
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;cursor:pointer;">
+                <input type="checkbox" name="is_active" {% if form.is_active.value %}checked{% endif %} style="width:auto;">
+                Active Account
+              </label>
+              <div class="field-hint">
+                Unchecking this option temporarily deactivates the officer, blocks future sign-ins, and immediately invalidates active sessions while preserving all complaint and audit records.
+              </div>
+            {% endif %}
+          </div>
+
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+            <button type="submit" class="btn" style="font-size:14px;padding:10px 22px;">Save Changes</button>
+            <a href="{% url 'officers_management' %}" class="btn btn-outline" style="font-size:14px;padding:10px 20px;">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="copy">&copy; 2026 Office of the Deputy Commissioner Mirpur. &bull; Super Admin Portal</div>
+    </div>
+  </footer>
+
+  {{ hierarchy_data|json_script:"hierarchyData" }}
+  <script src="{% static 'js/csrf-sync.js' %}"></script>
+  <script src="{% static 'js/ac-tehsil-dropdown.js' %}"></script>
+  <script>
+    (function() {
+      "use strict";
+      var hierarchyList = [];
+      var hierarchyScript = document.getElementById("hierarchyData");
+      if (hierarchyScript && hierarchyScript.textContent) {
+        try {
+          hierarchyList = JSON.parse(hierarchyScript.textContent) || [];
+        } catch (err) {
+          hierarchyList = [];
+        }
+      }
+
+      var roleSelect = document.getElementById("id_role");
+      var acSelect = document.getElementById("id_ac_jurisdiction");
+      var tehsilSelect = document.getElementById("id_tehsil_jurisdiction");
+      var dcBanner = document.getElementById("dcJurisdictionBanner");
+      var acField = document.getElementById("acJurisdictionField");
+      var acCoveredBox = document.getElementById("acCoveredTehsilsBox");
+      var acCoveredContent = document.getElementById("acCoveredTehsilsContent");
+      var tehsilField = document.getElementById("tehsilJurisdictionField");
+
+      function updateCoveredTehsilsPreview() {
+        if (!acCoveredContent || !acSelect) return;
+        var selectedAcId = acSelect.value;
+        if (!selectedAcId) {
+          acCoveredContent.textContent = "Select an AC jurisdiction above to view its associated tehsils.";
+          return;
+        }
+        var acObj = null;
+        for (var i = 0; i < hierarchyList.length; i++) {
+          if (String(hierarchyList[i].id) === String(selectedAcId)) {
+            acObj = hierarchyList[i];
+            break;
+          }
+        }
+        if (!acObj || !Array.isArray(acObj.tehsils) || acObj.tehsils.length === 0) {
+          acCoveredContent.textContent = "No active tehsils configured under this AC jurisdiction.";
+          return;
+        }
+        acCoveredContent.innerHTML = "";
+        var listWrap = document.createElement("div");
+        listWrap.className = "tehsil-pill-list";
+        for (var j = 0; j < acObj.tehsils.length; j++) {
+          var pill = document.createElement("span");
+          pill.className = "tehsil-pill";
+          pill.textContent = acObj.tehsils[j].name;
+          listWrap.appendChild(pill);
+        }
+        acCoveredContent.appendChild(listWrap);
+      }
+
+      function syncJurisdictionFields(clearIncompatible) {
+        if (!roleSelect) return;
+        var role = roleSelect.value;
+
+        if (role === "DC" || role === "SUPER_ADMIN") {
+          if (dcBanner) dcBanner.style.display = "";
+          if (acField) acField.style.display = "none";
+          if (acCoveredBox) acCoveredBox.style.display = "none";
+          if (tehsilField) tehsilField.style.display = "none";
+          if (acSelect) {
+            acSelect.required = false;
+            if (clearIncompatible) {
+              acSelect.value = "";
+              acSelect.dispatchEvent(new Event("change"));
+            }
+          }
+          if (tehsilSelect) {
+            tehsilSelect.required = false;
+            if (clearIncompatible) tehsilSelect.value = "";
+          }
+        } else if (role === "AC") {
+          if (dcBanner) dcBanner.style.display = "none";
+          if (acField) acField.style.display = "";
+          if (acCoveredBox) acCoveredBox.style.display = "";
+          if (tehsilField) tehsilField.style.display = "none";
+          if (acSelect) acSelect.required = true;
+          if (tehsilSelect) {
+            tehsilSelect.required = false;
+            if (clearIncompatible) tehsilSelect.value = "";
+          }
+          updateCoveredTehsilsPreview();
+        } else if (role === "TEHSILDAR") {
+          if (dcBanner) dcBanner.style.display = "none";
+          if (acField) acField.style.display = "";
+          if (acCoveredBox) acCoveredBox.style.display = "none";
+          if (tehsilField) tehsilField.style.display = "";
+          if (acSelect) acSelect.required = true;
+          if (tehsilSelect) tehsilSelect.required = true;
+        } else {
+          if (dcBanner) dcBanner.style.display = "none";
+          if (acField) acField.style.display = "none";
+          if (acCoveredBox) acCoveredBox.style.display = "none";
+          if (tehsilField) tehsilField.style.display = "none";
+          if (acSelect) acSelect.required = false;
+          if (tehsilSelect) tehsilSelect.required = false;
+        }
+      }
+
+      if (roleSelect) {
+        roleSelect.addEventListener("change", function() {
+          syncJurisdictionFields(true);
+        });
+        syncJurisdictionFields(false);
+      }
+      if (acSelect) {
+        acSelect.addEventListener("change", function() {
+          updateCoveredTehsilsPreview();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

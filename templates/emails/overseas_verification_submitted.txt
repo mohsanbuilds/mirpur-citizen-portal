@@ -1,0 +1,21 @@
+Government of Azad Jammu & Kashmir
+Mirpur Citizen Portal — {{ notification_title }}
+
+Dear {{ applicant_name }},
+
+Your Overseas NICOP Verification application has been received.
+
+Application Reference: {{ application_ref }}
+Current Status: {{ status_label }}
+
+An authorized Super Administrator will manually inspect your submitted NICOP documents. Existing complaint submission and tracking remain fully available while verification is pending.
+
+Check your Overseas Verification status at:
+{{ status_url }}
+
+Please do not reply to this email with identity documents. Full CNIC/NICOP numbers and attachments are never transmitted by email.
+
+Regards,
+Mirpur Citizen Portal
+Office of the Deputy Commissioner, Mirpur
+

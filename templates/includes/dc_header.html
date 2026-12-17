@@ -1,0 +1,28 @@
+{% load static %}
+<header class="header dc-header">
+  <div class="container dc-header-container">
+    <div class="brand dc-brand">
+      <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&amp;K Government Seal" class="dc-brand-logo">
+      <div class="dc-brand-text">
+        <h1 class="dc-brand-title">Mirpur Citizen Portal</h1>
+        <p class="dc-brand-subtitle">Office of the Deputy Commissioner, Mirpur</p>
+      </div>
+    </div>
+
+    <div class="dc-header-right">
+      <div class="dc-notif-wrap">
+        {% include 'includes/staff_notifications.html' %}
+      </div>
+      <div class="dc-officer-badge">
+        <div class="dc-officer-avatar" aria-hidden="true">
+          {{ request.user.initials|default:"DC" }}
+        </div>
+        <div class="dc-officer-info">
+          <span class="dc-officer-name">{{ request.user.full_name|default:"Deputy Commissioner" }}</span>
+          <span class="dc-officer-role">Deputy Commissioner</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+

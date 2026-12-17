@@ -1,0 +1,166 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Staff Portal Sign In | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/auth.css' %}">
+  <script src="{% static 'js/csrf-sync.js' %}"></script>
+  <script src="{% static 'js/auth.js' %}" defer></script>
+</head>
+
+<body class="auth-body">
+  <div class="auth-wrapper">
+    <div class="auth-container">
+      <!-- Left Brand Section -->
+      <section class="auth-brand-side" aria-label="Official Staff Portal">
+        <div class="auth-crest-wrap">
+          <img src="{% static 'assets/kashmir-logo.png' %}" alt="Office of the Deputy Commissioner Logo">
+          <!-- <img src="{% static 'assets/dc-logo.png' %}" alt="Office of the Deputy Commissioner Logo"> -->
+        </div>
+        <p class="auth-brand-welcome">Official Access</p>
+        <h1 class="auth-brand-title">District Administration Portal</h1>
+        <p class="auth-brand-desc">
+          Office of the Deputy Commissioner, District Mirpur<br>
+          Authorized administrative and department officers only.
+        </p>
+
+        <ul class="auth-brand-features">
+          <li>
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+            <span>Role-restricted administrative dashboards</span>
+          </li>
+          <li>
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+            <span>DC, AC &amp; Tehsildar routing</span>
+          </li>
+          <li>
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+            <span>Audit-trailed case assignment &amp; resolution</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Right Card Section -->
+      <main class="auth-card-side">
+        <div class="auth-card">
+          <header class="auth-header">
+            <h2 class="auth-title">Staff Sign In</h2>
+            <p class="auth-subtitle">Official District Administration Access</p>
+          </header>
+
+          {% if error_message %}
+          <div class="auth-alert {% if is_citizen_error %}auth-alert-warning{% else %}auth-alert-error{% endif %}"
+            role="alert">
+            <svg style="width:18px;height:18px;flex-shrink:0;" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <div>
+              {{ error_message }}
+              {% if is_citizen_error %}
+              <div style="margin-top:6px;">
+                <a href="{% url 'login' %}" style="color:var(--auth-g7);font-weight:700;">&rarr; Go to Citizen Sign
+                  In</a>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          {% endif %}
+
+          {% if messages %}
+          {% for msg in messages %}
+          <div class="auth-alert auth-alert-info" role="status">
+            <div>{{ msg }}</div>
+          </div>
+          {% endfor %}
+          {% endif %}
+
+          <form id="staffLoginForm" method="POST" action="{% url 'staff_login' %}" class="auth-form" novalidate>
+            {% csrf_token %}
+            {% if next %}
+            <input type="hidden" name="next" value="{{ next }}">
+            {% endif %}
+
+            <!-- CNIC or Email Field -->
+            <div class="auth-field" id="staffIdentifierField">
+              <label for="staffIdentifier" class="auth-label">
+                <span>CNIC or Email</span>
+                <span class="required" aria-hidden="true">*</span>
+              </label>
+              <div class="auth-input-wrapper">
+                <input type="text" id="staffIdentifier" name="identifier"
+                  class="auth-input {% if form.identifier.errors %}has-error{% endif %}"
+                  placeholder="Enter 13-digit CNIC or official email" value="{{ form.identifier.value|default:'' }}"
+                  autocomplete="username" required>
+              </div>
+              <small class="field-helper">Enter CNIC with or without dashes, or use your email.</small>
+              {% if form.identifier.errors %}
+              <small class="field-error-msg" style="display:block;">{{ form.identifier.errors.0 }}</small>
+              {% endif %}
+            </div>
+
+            <!-- Password field with Show/Hide toggle -->
+            <div class="auth-field" id="staffPasswordField">
+              <label for="staffPassword" class="auth-label">
+                <span>Password</span>
+                <span class="required" aria-hidden="true">*</span>
+              </label>
+              <div class="auth-input-wrapper">
+                <input type="password" id="staffPassword" name="password"
+                  class="auth-input has-toggle {% if form.password.errors %}has-error{% endif %}"
+                  placeholder="Enter your password" autocomplete="current-password" required>
+                <button type="button" class="btn-toggle-pw" aria-label="Show password" title="Show password">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8"
+                    stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                      d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                </button>
+              </div>
+              {% if form.password.errors %}
+              <small class="field-error-msg" style="display:block;">{{ form.password.errors.0 }}</small>
+              {% endif %}
+            </div>
+
+            <!-- Sign In button -->
+            <button type="submit" class="auth-submit-btn" id="staffSubmitBtn"
+              style="background: linear-gradient(135deg, #0f5a2c 0%, #0b3d1f 100%);">
+              Sign In
+            </button>
+          </form>
+
+          <footer class="auth-card-footer">
+            <p class="auth-help-line" style="font-size:13px;color:#475569;margin-bottom:12px;">
+              Forgot your password? Contact your portal administrator.
+            </p>
+            <p>
+              Looking for Citizen Services?
+              <a href="{% url 'login' %}">Citizen Sign In &rarr;</a>
+            </p>
+            <div>
+              <a href="{% url 'home' %}" class="auth-home-link">
+                &larr; View Portal Homepage
+              </a>
+            </div>
+          </footer>
+        </div>
+      </main>
+    </div>
+  </div>
+</body>
+
+</html>

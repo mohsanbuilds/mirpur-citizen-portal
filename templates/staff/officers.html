@@ -1,0 +1,2219 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Officer Account Management | Super Admin | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+  <style>
+    .page-head { margin-bottom: 20px; }
+    .page-head h2 { margin: 0 0 4px 0; color: var(--g9); font-size: 22px; }
+    .page-head p { color: var(--m); font-size: 13.5px; margin: 0; }
+    .note-msg { margin-bottom: 18px; border-left-color: var(--g7); }
+    .note-msg.is-error { border-left-color: var(--bad); }
+    .note-msg.is-warn { border-left-color: var(--warn); }
+
+    /* Shared Staff Sign-In Banner */
+    .login-link-card {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: var(--r);
+      padding: 14px 18px;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      box-shadow: var(--sh);
+    }
+    .login-link-meta { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .login-link-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #dcfce7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #166534;
+      flex-shrink: 0;
+    }
+    .login-link-url {
+      font-size: 13.5px;
+      color: #1e293b;
+      font-weight: 600;
+      margin-top: 2px;
+      font-family: Consolas, Monaco, monospace;
+      word-break: break-all;
+    }
+
+    /* Provisioning Card & Grouped Sections */
+    .officer-form-card {
+      background: var(--w);
+      border: 1px solid var(--b);
+      border-radius: var(--r);
+      padding: 24px;
+      margin-bottom: 28px;
+      box-shadow: var(--sh);
+    }
+    .form-card-header { margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--b); }
+    .form-card-header h3 { margin: 0 0 4px 0; color: var(--g8); font-size: 17px; }
+    .form-card-header p { margin: 0; color: var(--m); font-size: 13px; }
+
+    .form-section {
+      border: 1px solid #e3efe7;
+      background: #fbfdfc;
+      border-radius: 8px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+    .form-section-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--g8);
+      margin: 0 0 12px 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .officer-form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 18px;
+    }
+    .field { display: flex; flex-direction: column; min-width: 0; }
+    .field.full-span { grid-column: 1 / -1; }
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--t);
+      margin-bottom: 5px;
+    }
+    .field input,
+    .field select {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      font-size: 13.5px;
+      color: var(--t);
+      background: var(--w);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .field input:focus,
+    .field select:focus {
+      outline: none;
+      border-color: var(--g7);
+      box-shadow: 0 0 0 3px rgba(20, 112, 58, 0.14);
+    }
+    .field.has-error input,
+    .field.has-error select {
+      border-color: var(--bad);
+      background: #fffafa;
+    }
+    .field-hint {
+      font-size: 11.5px;
+      color: var(--m);
+      margin-top: 4px;
+      line-height: 1.4;
+    }
+    .field-error {
+      font-size: 12px;
+      color: var(--bad);
+      font-weight: 600;
+      margin-top: 4px;
+      line-height: 1.35;
+    }
+
+    /* Jurisdiction Contextual Boxes */
+    .jurisdiction-info-box {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 7px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: #166534;
+      line-height: 1.45;
+    }
+    .jurisdiction-neutral-box {
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 7px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: var(--m);
+    }
+    .tehsil-pill-list {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .tehsil-pill {
+      display: inline-block;
+      background: var(--w);
+      border: 1px solid #86efac;
+      color: #166534;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 10px;
+      border-radius: 999px;
+    }
+
+    /* Non-Overlapping Password Input + Show/Hide Toggle */
+    .pw-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .pw-wrap input {
+      width: 100%;
+      padding-right: 72px !important;
+    }
+    .pw-toggle {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: #f1f5f9;
+      border: 1px solid #dbe4ee;
+      border-radius: 5px;
+      cursor: pointer;
+      color: var(--g8);
+      font-size: 12px;
+      min-width: 52px;
+      height: 28px;
+      padding: 0 8px;
+      font-weight: 600;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pw-toggle:hover {
+      background: #e8f5ec;
+      border-color: #bbf7d0;
+      color: var(--g9);
+    }
+    .pw-toggle:focus-visible {
+      outline: 2px solid var(--g7);
+      outline-offset: 1px;
+    }
+
+    .policy-helper {
+      font-size: 12.5px;
+      color: #166534;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 7px;
+      padding: 10px 14px;
+      margin: 12px 0 0 0;
+      line-height: 1.5;
+    }
+
+    /* Filter Bar */
+    .directory-card {
+      background: var(--w);
+      border: 1px solid var(--b);
+      border-radius: var(--r);
+      padding: 22px 24px;
+      box-shadow: var(--sh);
+    }
+    .directory-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .directory-header h3 { margin: 0; color: var(--g8); font-size: 17px; }
+    .result-count-pill {
+      background: var(--g1);
+      color: var(--g8);
+      border: 1px solid var(--b);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+    .filter-bar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 18px;
+      padding: 12px 14px;
+      background: #f8fbf9;
+      border: 1px solid var(--b);
+      border-radius: 8px;
+    }
+    .filter-bar input[type="text"],
+    .filter-bar select {
+      padding: 8px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      font-size: 13px;
+      background: var(--w);
+      color: var(--t);
+      height: 38px;
+    }
+    .filter-bar input[type="text"] {
+      flex: 1 1 240px;
+      min-width: 200px;
+    }
+    .filter-bar select {
+      min-width: 165px;
+    }
+    .filter-bar .btn-filter,
+    .filter-bar .btn-clear {
+      height: 38px;
+      padding: 0 16px;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 7px;
+      white-space: nowrap;
+    }
+    .btn-clear {
+      background: var(--w);
+      color: var(--g8);
+      border: 1px solid #cbd5e1;
+      font-weight: 600;
+    }
+    .btn-clear:hover {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+      color: var(--t);
+    }
+
+    /* Officers Table */
+    .officers-table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--b);
+      border-radius: 8px;
+    }
+    .officers-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    .officers-table th {
+      background: #f4f9f6;
+      color: var(--g9);
+      font-weight: 700;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      text-align: left;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--b);
+      white-space: nowrap;
+    }
+    .officers-table td {
+      padding: 12px;
+      border-bottom: 1px solid #edf4ef;
+      vertical-align: middle;
+    }
+    .officers-table tbody tr:last-child td { border-bottom: none; }
+    .officers-table tbody tr:hover { background: #fafdfb; }
+
+    .officer-name-main { font-weight: 600; color: var(--t); line-height: 1.3; }
+    .self-tag {
+      display: inline-block;
+      margin-left: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+    .open-cases-tag {
+      display: inline-block;
+      margin-top: 3px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .role-pill {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: #eef6f0;
+      color: var(--g8);
+      border: 1px solid #d5e6da;
+      white-space: nowrap;
+    }
+    .cnic-code {
+      font-family: Consolas, Monaco, monospace;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #1e293b;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      padding: 3px 7px;
+      border-radius: 5px;
+      white-space: nowrap;
+      display: inline-block;
+    }
+    .email-cell {
+      display: block;
+      max-width: 220px;
+      font-size: 12.5px;
+      color: #334155;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .jurisdiction-primary {
+      font-weight: 600;
+      color: var(--t);
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .jurisdiction-sub {
+      font-size: 11.5px;
+      color: var(--m);
+      margin-top: 2px;
+    }
+    .badge-active {
+      display: inline-block;
+      background: #dcfce7;
+      color: #166534;
+      border: 1px solid #bbf7d0;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .badge-inactive {
+      display: inline-block;
+      background: #f1f5f9;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .badge-archived {
+      display: inline-block;
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .archived-date-sub {
+      font-size: 11px;
+      color: var(--m);
+      margin-top: 3px;
+      white-space: nowrap;
+    }
+
+    /* Accessible Row Actions Menu */
+    .actions-cell { text-align: right; white-space: nowrap; width: 110px; }
+    .action-menu-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--g8);
+      background: var(--w);
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .action-menu-trigger:hover,
+    .action-menu-trigger[aria-expanded="true"] {
+      background: var(--g1);
+      border-color: var(--g7);
+      color: var(--g9);
+    }
+    .action-menu-trigger:focus-visible {
+      outline: 2px solid var(--g7);
+      outline-offset: 2px;
+    }
+    .action-menu-panel {
+      display: none;
+      position: fixed;
+      z-index: 960;
+      min-width: 204px;
+      background: var(--w);
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+      padding: 5px;
+      text-align: left;
+    }
+    .action-menu-panel.is-open { display: block; }
+    .action-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 8px 10px;
+      border: none;
+      background: transparent;
+      color: var(--t);
+      font-size: 13px;
+      font-weight: 500;
+      border-radius: 6px;
+      cursor: pointer;
+      text-decoration: none;
+      text-align: left;
+      font-family: inherit;
+    }
+    .action-menu-item:hover {
+      background: #f1f7f3;
+      color: var(--g9);
+    }
+    .action-menu-item:focus-visible {
+      outline: 2px solid var(--g7);
+      outline-offset: -2px;
+      background: #f1f7f3;
+    }
+    .action-menu-divider {
+      height: 1px;
+      background: #e2e8f0;
+      margin: 4px 2px;
+    }
+    .action-menu-item.is-warn {
+      color: #9a3412;
+      font-weight: 600;
+    }
+    .action-menu-item.is-warn:hover,
+    .action-menu-item.is-warn:focus-visible {
+      background: #fff7ed;
+      color: #7c2d12;
+    }
+    .action-menu-item.is-archive {
+      color: #854d0e;
+      font-weight: 600;
+    }
+    .action-menu-item.is-archive:hover,
+    .action-menu-item.is-archive:focus-visible {
+      background: #fefce8;
+      color: #713f12;
+    }
+    .action-menu-item.is-danger {
+      color: #b42318;
+      font-weight: 600;
+    }
+    .action-menu-item.is-danger:hover,
+    .action-menu-item.is-danger:focus-visible {
+      background: #fef2f2;
+      color: #991b1b;
+    }
+    .action-menu-item.is-activate {
+      color: var(--g8);
+      font-weight: 600;
+    }
+    .action-menu-note {
+      padding: 7px 10px;
+      font-size: 11.5px;
+      color: var(--m);
+      font-style: italic;
+    }
+
+    /* Empty State & Pagination */
+    .empty-state {
+      text-align: center;
+      padding: 36px 20px;
+      color: var(--m);
+    }
+    .empty-state h4 {
+      margin: 0 0 6px 0;
+      font-size: 15.5px;
+      color: var(--t);
+    }
+    .empty-state p {
+      margin: 0 0 14px 0;
+      font-size: 13px;
+    }
+    .pagination-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid #edf4ef;
+      font-size: 13px;
+      color: var(--m);
+    }
+    .pagination-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .page-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 34px;
+      height: 34px;
+      padding: 0 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: var(--w);
+      color: var(--g8);
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .page-link:hover {
+      background: var(--g1);
+      border-color: var(--g7);
+    }
+    .page-link.is-current {
+      background: var(--g7);
+      border-color: var(--g7);
+      color: var(--w);
+    }
+    .page-link.is-disabled {
+      opacity: 0.45;
+      pointer-events: none;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.is-active { display: flex; }
+    .impact-modal {
+      background: var(--w);
+      border-radius: var(--r);
+      max-width: 490px;
+      width: 100%;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
+      border: 1px solid var(--b);
+      padding: 24px;
+      position: relative;
+    }
+    .modal-close {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      font-size: 22px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      color: var(--m);
+      line-height: 1;
+      padding: 4px;
+      border-radius: 4px;
+    }
+    .modal-close:hover { color: var(--t); background: #f1f5f9; }
+    .modal-target-box {
+      background: #f8fbf9;
+      border: 1px solid var(--b);
+      border-radius: 7px;
+      padding: 10px 12px;
+      margin: 12px 0 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .modal-warning-box {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-left: 4px solid #d97706;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      color: #92400e;
+      line-height: 1.5;
+      margin-bottom: 16px;
+    }
+    .modal-safe-box {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      color: #166534;
+      line-height: 1.45;
+      margin-bottom: 16px;
+    }
+    .modal-danger-box {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-left: 4px solid #dc2626;
+      border-radius: 6px;
+      padding: 11px 13px;
+      font-size: 12.5px;
+      color: #991b1b;
+      line-height: 1.5;
+      margin-bottom: 16px;
+    }
+    .btn-warn-solid {
+      background: #c2410c;
+      border-color: #c2410c;
+      color: #fff;
+    }
+    .btn-warn-solid:hover:not(:disabled) {
+      background: #9a3412;
+      border-color: #9a3412;
+    }
+    .btn-archive-solid {
+      background: #b45309;
+      border-color: #b45309;
+      color: #fff;
+    }
+    .btn-archive-solid:hover:not(:disabled) {
+      background: #92400e;
+      border-color: #92400e;
+    }
+    .btn-danger-solid {
+      background: #b42318;
+      border-color: #b42318;
+      color: #fff;
+    }
+    .btn-danger-solid:hover:not(:disabled) {
+      background: #912018;
+      border-color: #912018;
+    }
+    .impact-modal button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    @media (max-width: 768px) {
+      .officer-form-card,
+      .directory-card { padding: 16px; }
+      .officer-form-grid { grid-template-columns: 1fr; }
+      .filter-bar { flex-direction: column; align-items: stretch; }
+      .filter-bar input[type="text"],
+      .filter-bar select,
+      .filter-bar .btn-filter,
+      .filter-bar .btn-clear {
+        width: 100%;
+        min-width: 0;
+        flex: none;
+      }
+      .email-cell { max-width: 180px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="container">
+      <div class="brand">
+        <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&K Logo">
+        <div>
+          <h1>Mirpur Citizen Portal</h1>
+          <p>Office of the Deputy Commissioner, Mirpur</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash">
+    {% include "staff/includes/admin_sidebar.html" %}
+
+    <main class="main">
+      <div class="page-head">
+        <h2>Officer Account Management</h2>
+        <p>Create, edit, filter, and manage official accounts and jurisdictions for DC, AC, and Tehsildar officers.</p>
+      </div>
+
+      {% if messages %}
+        {% for message in messages %}
+          <div class="note note-msg{% if 'error' in message.tags %} is-error{% elif 'warning' in message.tags %} is-warn{% endif %}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      {% endif %}
+
+      <!-- Shared Staff Sign-In Portal URL -->
+      <div class="login-link-card">
+        <div class="login-link-meta">
+          <div class="login-link-icon" aria-hidden="true">
+            <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+          </div>
+          <div>
+            <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:#166534;">Shared Staff Sign-In Portal URL</div>
+            <div class="login-link-url">
+              <a href="{% url 'staff_login' %}" id="staffLoginUrlDisplay" style="color:#1e293b;">{{ staff_login_url }}</a>
+            </div>
+            <div style="font-size:12px;color:var(--m);margin-top:2px;">
+              Single sign-in portal for DC, AC, and Tehsildar officers. Authenticated officers are routed automatically to their assigned dashboard.
+            </div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-sm" id="copyStaffLoginBtn" onclick="copyStaffLoginUrl()" style="background:#15803d;color:#fff;border-color:#15803d;display:inline-flex;align-items:center;gap:6px;font-weight:600;padding:8px 16px;font-size:13px;">
+          <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+          <span id="copyStaffLoginText">Copy Link</span>
+        </button>
+      </div>
+
+      <!-- Create New Officer Account -->
+      <section class="officer-form-card" aria-labelledby="createOfficerHeading">
+        <div class="form-card-header" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h3 id="createOfficerHeading">Create New Officer Account</h3>
+            <p>Provision official accounts for Deputy Commissioner (DC), Assistant Commissioner (AC), and Tehsildar roles.</p>
+          </div>
+          {% if officer.role == 'SUPER_ADMIN' and officer.is_active %}
+            <button
+              type="button"
+              class="btn btn-outline"
+              id="openCreateSuperAdminBtn"
+              onclick="openCreateSuperAdminModal()"
+              style="display:inline-flex;align-items:center;gap:6px;font-weight:600;padding:8px 16px;font-size:13px;border-color:#059669;color:#065f46;background:#ecfdf5;"
+            >
+              <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+              <span>Create Super Administrator</span>
+            </button>
+          {% endif %}
+        </div>
+
+        {% if create_form.errors %}
+          <div class="note" role="alert" style="border-left-color:var(--bad);margin-bottom:18px;">
+            <strong>Officer account could not be created.</strong> Please review the highlighted fields below.
+            {% if create_form.non_field_errors %}
+              <div style="margin-top:6px;">
+                {% for err in create_form.non_field_errors %}
+                  <div>{{ err }}</div>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </div>
+        {% endif %}
+
+        <form method="POST" action="{% url 'officers_management' %}" id="createOfficerForm" autocomplete="off" onsubmit="return handleCreateSubmit(event)">
+          {% csrf_token %}
+          <input type="hidden" name="create_officer" value="1">
+
+          <!-- Group 1: Officer Details -->
+          <div class="form-section">
+            <h4 class="form-section-title">1. Officer Details</h4>
+            <div class="officer-form-grid">
+              <div class="field {% if create_form.full_name.errors %}has-error{% endif %}">
+                <label for="id_full_name">Full Name *</label>
+                <input
+                  type="text"
+                  id="id_full_name"
+                  name="full_name"
+                  required
+                  maxlength="150"
+                  autocomplete="off"
+                  placeholder="Officer's full name"
+                  value="{{ create_form.full_name.value|default:'' }}"
+                >
+                {% if create_form.full_name.errors %}
+                  <div class="field-error">{{ create_form.full_name.errors.0 }}</div>
+                {% endif %}
+              </div>
+
+              <div class="field {% if create_form.cnic.errors %}has-error{% endif %}">
+                <label for="id_cnic">CNIC (13 digits) *</label>
+                <input
+                  type="text"
+                  id="id_cnic"
+                  name="cnic"
+                  required
+                  maxlength="20"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  placeholder="82201-1234567-1 or 13 digits"
+                  value="{{ create_form.cnic.value|default:'' }}"
+                >
+                <div class="field-hint">Accepts 13 digits with or without standard hyphens.</div>
+                {% if create_form.cnic.errors %}
+                  <div class="field-error">{{ create_form.cnic.errors.0 }}</div>
+                {% endif %}
+              </div>
+
+              <div class="field {% if create_form.phone.errors %}has-error{% endif %}">
+                <label for="id_phone">Phone Number *</label>
+                <input
+                  type="tel"
+                  id="id_phone"
+                  name="phone"
+                  required
+                  maxlength="20"
+                  inputmode="tel"
+                  autocomplete="off"
+                  placeholder="03001234567"
+                  value="{{ create_form.phone.value|default:'' }}"
+                >
+                <div class="field-hint">Pakistani mobile format (e.g. 03001234567 or +923001234567).</div>
+                {% if create_form.phone.errors %}
+                  <div class="field-error">{{ create_form.phone.errors.0 }}</div>
+                {% endif %}
+              </div>
+
+              <div class="field {% if create_form.email.errors %}has-error{% endif %}">
+                <label for="id_email">Email Address *</label>
+                <input
+                  type="email"
+                  id="id_email"
+                  name="email"
+                  required
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  placeholder="officer@mirpur.ajk.gov.pk"
+                  value="{{ create_form.email.value|default:'' }}"
+                >
+                <div class="field-hint">Official unique email address (can also be used for staff sign-in).</div>
+                {% if create_form.email.errors %}
+                  <div class="field-error">{{ create_form.email.errors.0 }}</div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
+          <!-- Group 2: Role & Jurisdiction -->
+          <div class="form-section">
+            <h4 class="form-section-title">2. Role &amp; Jurisdiction</h4>
+            <div class="officer-form-grid">
+              <div class="field {% if create_form.role.errors %}has-error{% endif %}">
+                <label for="id_role">Officer Role *</label>
+                <select name="role" id="id_role" required>
+                  <option value="">Select Role</option>
+                  <option value="DC" {% if create_form.role.value == 'DC' %}selected{% endif %}>Deputy Commissioner (DC)</option>
+                  <option value="AC" {% if create_form.role.value == 'AC' %}selected{% endif %}>Assistant Commissioner (AC)</option>
+                  <option value="TEHSILDAR" {% if create_form.role.value == 'TEHSILDAR' %}selected{% endif %}>Tehsildar</option>
+                </select>
+                {% if create_form.role.errors %}
+                  <div class="field-error">{{ create_form.role.errors.0 }}</div>
+                {% endif %}
+              </div>
+
+              <!-- Placeholder before Role is chosen -->
+              <div class="field" id="rolePendingNotice">
+                <label>Jurisdiction Scope</label>
+                <div class="jurisdiction-neutral-box">
+                  Select an officer role to configure its Mirpur district, AC subdivision, or Tehsil jurisdiction.
+                </div>
+              </div>
+
+              <!-- DC District-Wide Notice -->
+              <div class="field" id="dcJurisdictionBanner" style="display:none;">
+                <label>Assigned Jurisdiction</label>
+                <div class="jurisdiction-info-box">
+                  <strong>District Mirpur (District-Wide Jurisdiction)</strong><br>
+                  <span>Covers all AC subdivisions and tehsils across Mirpur. No AC or Tehsil selection is required.</span>
+                </div>
+              </div>
+
+              <!-- AC Selector (shown for AC and Tehsildar) -->
+              <div class="field {% if create_form.ac_jurisdiction.errors %}has-error{% endif %}" id="acJurisdictionField" style="display:none;">
+                <label for="id_ac_jurisdiction">AC Jurisdiction *</label>
+                <select name="ac_jurisdiction" id="id_ac_jurisdiction">
+                  <option value="">Select AC Jurisdiction</option>
+                  {% for ac in create_form.ac_jurisdiction.field.queryset %}
+                    <option value="{{ ac.pk }}" {% if create_form.ac_jurisdiction.value|stringformat:"s" == ac.pk|stringformat:"s" %}selected{% endif %}>{{ ac.name }}</option>
+                  {% endfor %}
+                </select>
+                {% if create_form.ac_jurisdiction.errors %}
+                  <div class="field-error">{{ create_form.ac_jurisdiction.errors.0 }}</div>
+                {% endif %}
+              </div>
+
+              <!-- AC Covered Tehsils Preview (shown when role == AC) -->
+              <div class="field full-span" id="acCoveredTehsilsBox" style="display:none;">
+                <div class="jurisdiction-info-box">
+                  <div style="font-weight:600;">Covered Tehsils (from Location Configuration):</div>
+                  <div id="acCoveredTehsilsContent" style="margin-top:3px;">Select an AC jurisdiction above to view its associated tehsils.</div>
+                </div>
+              </div>
+
+              <!-- Tehsil Selector (shown only when role == TEHSILDAR) -->
+              <div class="field {% if create_form.tehsil_jurisdiction.errors %}has-error{% endif %}" id="tehsilJurisdictionField" style="display:none;">
+                <label for="id_tehsil_jurisdiction">Associated Tehsil *</label>
+                <select
+                  name="tehsil_jurisdiction"
+                  id="id_tehsil_jurisdiction"
+                  data-initial="{{ create_form.tehsil_jurisdiction.value|default:'' }}"
+                >
+                  <option value="">Select Tehsil</option>
+                  {% for t in create_form.tehsil_jurisdiction.field.queryset %}
+                    <option value="{{ t.pk }}" {% if create_form.tehsil_jurisdiction.value|stringformat:"s" == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.name }}</option>
+                  {% endfor %}
+                </select>
+                <div class="field-hint">Only tehsils belonging to the selected AC jurisdiction are available.</div>
+                {% if create_form.tehsil_jurisdiction.errors %}
+                  <div class="field-error">{{ create_form.tehsil_jurisdiction.errors.0 }}</div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
+          <!-- Group 3: Account Password -->
+          <div class="form-section">
+            <h4 class="form-section-title">3. Account Password</h4>
+            <div class="officer-form-grid">
+              <div class="field {% if create_form.account_password.errors %}has-error{% endif %}">
+                <label for="id_account_password">Account Password *</label>
+                <div class="pw-wrap">
+                  <input
+                    type="password"
+                    id="id_account_password"
+                    name="account_password"
+                    required
+                    minlength="8"
+                    autocomplete="new-password"
+                    placeholder="Minimum 8 characters"
+                  >
+                  <button
+                    type="button"
+                    class="pw-toggle"
+                    aria-label="Show account password"
+                    aria-pressed="false"
+                    onclick="toggleFieldPw('id_account_password', this)"
+                  >Show</button>
+                </div>
+                {% if create_form.account_password.errors %}
+                  {% for err in create_form.account_password.errors %}
+                    <div class="field-error">{{ err }}</div>
+                  {% endfor %}
+                {% endif %}
+              </div>
+
+              <div class="field {% if create_form.confirm_password.errors %}has-error{% endif %}">
+                <label for="id_confirm_password">Confirm Password *</label>
+                <div class="pw-wrap">
+                  <input
+                    type="password"
+                    id="id_confirm_password"
+                    name="confirm_password"
+                    required
+                    minlength="8"
+                    autocomplete="new-password"
+                    placeholder="Re-enter account password"
+                  >
+                  <button
+                    type="button"
+                    class="pw-toggle"
+                    aria-label="Show confirm password"
+                    aria-pressed="false"
+                    onclick="toggleFieldPw('id_confirm_password', this)"
+                  >Show</button>
+                </div>
+                <div id="createPwMismatchError" class="field-error" style="display:none;">Passwords do not match.</div>
+                {% if create_form.confirm_password.errors %}
+                  <div class="field-error">{{ create_form.confirm_password.errors.0 }}</div>
+                {% endif %}
+              </div>
+            </div>
+
+            <p class="policy-helper">
+              <strong>Administrator Password Policy:</strong> Passwords for DC, AC, and Tehsildar accounts are created and managed by the Super Administrator. Officers can sign in immediately at <code>/staff/login/</code>; subsequent password updates are performed using the <strong>Reset Password</strong> action below.
+            </p>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <button type="submit" class="btn" style="font-size:14px;padding:10px 22px;">Create Officer Account</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Configured Officer Accounts -->
+      <section class="directory-card" aria-labelledby="configuredOfficersHeading">
+        <div class="directory-header">
+          <h3 id="configuredOfficersHeading">Configured Officer Accounts</h3>
+          <span class="result-count-pill">
+            {% if filter_status == 'archived' %}
+              Showing {{ filtered_count }} archived officer{{ filtered_count|pluralize }}
+            {% elif has_active_filters %}
+              Showing {{ filtered_count }} of {{ total_officers_count }} officer{{ total_officers_count|pluralize }}
+            {% else %}
+              {{ filtered_count }} officer{{ filtered_count|pluralize }}
+            {% endif %}
+          </span>
+        </div>
+
+        <form method="GET" action="{% url 'officers_management' %}" class="filter-bar" role="search">
+          <input
+            type="text"
+            name="q"
+            aria-label="Search officers by full name, CNIC, or email"
+            placeholder="Search full name, CNIC (with or without hyphens), or email…"
+            value="{{ q }}"
+          >
+          <select name="role" aria-label="Filter by role">
+            {% for val, label in officer_role_choices %}
+              <option value="{{ val }}" {% if filter_role == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <select name="status" aria-label="Filter by account status">
+            <option value="" {% if not filter_status %}selected{% endif %}>All Statuses</option>
+            <option value="active" {% if filter_status == 'active' %}selected{% endif %}>Active</option>
+            <option value="inactive" {% if filter_status == 'inactive' %}selected{% endif %}>Inactive</option>
+            <option value="archived" {% if filter_status == 'archived' %}selected{% endif %}>Archived{% if archived_officers_count %} ({{ archived_officers_count }}){% endif %}</option>
+          </select>
+          {% if filter_jurisdiction %}
+            <input type="hidden" name="jurisdiction" value="{{ filter_jurisdiction }}">
+          {% endif %}
+          <button type="submit" class="btn btn-filter">Filter</button>
+          <a href="{% url 'officers_management' %}" class="btn-clear">Clear Filters</a>
+        </form>
+
+        <div class="officers-table-wrap">
+          <table class="officers-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Role</th>
+                <th>CNIC</th>
+                <th>Email</th>
+                <th>Jurisdiction</th>
+                <th>Status</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for off in officers %}
+                <tr>
+                  <td>
+                    <div class="officer-name-main">
+                      {{ off.full_name }}
+                      {% if off.id == request.user.id %}
+                        <span class="self-tag">You</span>
+                      {% endif %}
+                    </div>
+                    {% if off.open_assignments_count > 0 %}
+                      <span class="open-cases-tag" title="Open complaints: {{ off.open_assignment_refs_csv }}">
+                        {{ off.open_assignments_count }} open assignment{{ off.open_assignments_count|pluralize }}
+                      </span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <span class="role-pill">{{ off.get_role_display }}</span>
+                  </td>
+                  <td>
+                    <code class="cnic-code">{{ off.formatted_cnic|default:off.cnic }}</code>
+                  </td>
+                  <td>
+                    {% if off.email %}
+                      <span class="email-cell" title="{{ off.email }}">{{ off.email }}</span>
+                    {% else %}
+                      <span style="color:var(--m);font-size:12.5px;" title="No email address configured">&mdash;</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <div class="jurisdiction-primary">{{ off.jurisdiction_primary }}</div>
+                    {% if off.jurisdiction_secondary %}
+                      <div class="jurisdiction-sub">{{ off.jurisdiction_secondary }}</div>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if off.is_archived %}
+                      <span class="badge-archived">Archived</span>
+                      {% if off.archived_at %}
+                        <div class="archived-date-sub">{{ off.archived_at|date:"d M Y" }}</div>
+                      {% endif %}
+                    {% elif off.is_active %}
+                      <span class="badge-active">Active</span>
+                    {% else %}
+                      <span class="badge-inactive">Inactive</span>
+                    {% endif %}
+                  </td>
+                  <td class="actions-cell">
+                    <button
+                      type="button"
+                      class="action-menu-trigger"
+                      id="actionTrigger-{{ off.id }}"
+                      aria-haspopup="true"
+                      aria-expanded="false"
+                      aria-controls="actionMenu-{{ off.id }}"
+                      onclick="toggleActionMenu(event, '{{ off.id }}')"
+                    >
+                      <span>Actions</span>
+                      <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+
+                    <div id="actionMenu-{{ off.id }}" class="action-menu-panel" role="menu" aria-labelledby="actionTrigger-{{ off.id }}">
+                      <a href="{% url 'officer_edit' off.id %}" class="action-menu-item" role="menuitem">
+                        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                        <span>Edit</span>
+                      </a>
+
+                      <button
+                        type="button"
+                        class="action-menu-item"
+                        role="menuitem"
+                        onclick="closeAllActionMenus(); openResetModal('{{ off.id }}', '{{ off.full_name|escapejs }}', '{{ off.get_role_display|escapejs }}')"
+                      >
+                        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+                        <span>Reset Password</span>
+                      </button>
+
+                      <div class="action-menu-divider" role="separator"></div>
+
+                      {% if off.id == request.user.id %}
+                        <div class="action-menu-note">Current Admin (Protected)</div>
+                      {% elif off.role == 'SUPER_ADMIN' and off.is_active and not off.is_archived and active_super_admins_count <= 1 %}
+                        <div class="action-menu-note">Only Active Super Admin</div>
+                      {% else %}
+                        {% if off.is_archived %}
+                          <button
+                            type="button"
+                            class="action-menu-item is-activate"
+                            role="menuitem"
+                            onclick="closeAllActionMenus(); openRestoreModal('{{ off.id }}', '{{ off.full_name|escapejs }}', '{{ off.get_role_display|escapejs }}')"
+                          >
+                            <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                            <span>Restore Officer</span>
+                          </button>
+                        {% else %}
+                          {% if off.is_active %}
+                            <button
+                              type="button"
+                              class="action-menu-item is-warn"
+                              role="menuitem"
+                              onclick="closeAllActionMenus(); openDeactivateModal('{{ off.id }}', '{{ off.full_name|escapejs }}', '{{ off.get_role_display|escapejs }}', {{ off.open_assignments_count|default:0 }}, '{{ off.open_assignment_refs_csv|escapejs }}')"
+                            >
+                              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                              <span>Deactivate</span>
+                            </button>
+                          {% else %}
+                            <form method="POST" action="{% url 'officer_toggle_status' off.id %}" style="margin:0;">
+                              {% csrf_token %}
+                              <button type="submit" class="action-menu-item is-activate" role="menuitem">
+                                <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <span>Activate</span>
+                              </button>
+                            </form>
+                          {% endif %}
+
+                          <button
+                            type="button"
+                            class="action-menu-item is-archive"
+                            role="menuitem"
+                            onclick="closeAllActionMenus(); openArchiveModal('{{ off.id }}', '{{ off.full_name|escapejs }}', '{{ off.get_role_display|escapejs }}', {{ off.open_assignments_count|default:0 }}, '{{ off.open_assignment_refs_csv|escapejs }}')"
+                          >
+                            <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+                            <span>Archive Officer</span>
+                          </button>
+                        {% endif %}
+
+                        <div class="action-menu-divider" role="separator"></div>
+
+                        <button
+                          type="button"
+                          class="action-menu-item is-danger"
+                          role="menuitem"
+                          onclick="closeAllActionMenus(); openDeleteModal('{{ off.id }}', '{{ off.full_name|escapejs }}', '{{ off.get_role_display|escapejs }}', '{{ off.formatted_cnic|default:off.cnic|escapejs }}', '{{ off.cnic|escapejs }}', {{ off.has_operational_history|yesno:'true,false' }}, {{ off.is_archived|yesno:'true,false' }}, {{ off.open_assignments_count|default:0 }}, '{{ off.open_assignment_refs_csv|escapejs }}')"
+                        >
+                          <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                          <span>Delete Permanently</span>
+                        </button>
+                      {% endif %}
+                    </div>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="7">
+                    <div class="empty-state">
+                      <h4>No matching officers found</h4>
+                      {% if has_active_filters %}
+                        <p>No configured officer accounts match your current search or filter selection.</p>
+                        <a href="{% url 'officers_management' %}" class="btn btn-outline" style="font-size:13px;padding:7px 16px;">Clear Filters</a>
+                      {% else %}
+                        <p>No officer accounts have been created yet.</p>
+                      {% endif %}
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% if paginator.num_pages > 1 %}
+          <nav class="pagination-bar" aria-label="Officer accounts pagination">
+            <div>
+              Page <strong>{{ page_obj.number }}</strong> of <strong>{{ paginator.num_pages }}</strong>
+              ({{ filtered_count }} matching account{{ filtered_count|pluralize }})
+            </div>
+            <div class="pagination-links">
+              {% if page_obj.has_previous %}
+                <a class="page-link" href="?{% if filter_querystring %}{{ filter_querystring }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>
+              {% else %}
+                <span class="page-link is-disabled" aria-disabled="true">Previous</span>
+              {% endif %}
+
+              {% for num in paginator.page_range %}
+                {% if num == page_obj.number %}
+                  <span class="page-link is-current" aria-current="page">{{ num }}</span>
+                {% elif num >= page_obj.number|add:'-2' and num <= page_obj.number|add:'2' %}
+                  <a class="page-link" href="?{% if filter_querystring %}{{ filter_querystring }}&amp;{% endif %}page={{ num }}">{{ num }}</a>
+                {% endif %}
+              {% endfor %}
+
+              {% if page_obj.has_next %}
+                <a class="page-link" href="?{% if filter_querystring %}{{ filter_querystring }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next</a>
+              {% else %}
+                <span class="page-link is-disabled" aria-disabled="true">Next</span>
+              {% endif %}
+            </div>
+          </nav>
+        {% endif %}
+      </section>
+    </main>
+  </div>
+
+  <!-- Reset Password Modal -->
+  <div id="resetPasswordModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="resetModalTitle" onclick="handleBackdropClick(event, 'resetPasswordModal')">
+    <div class="impact-modal">
+      <button type="button" class="modal-close" onclick="closeResetModal()" aria-label="Close password reset dialog">&times;</button>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="width:38px;height:38px;border-radius:50%;background:#dcfce7;color:#166534;display:flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true">
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+        </div>
+        <div>
+          <h3 id="resetModalTitle" style="margin:0;font-size:17px;color:var(--g8);">Reset Officer Password</h3>
+          <p style="margin:2px 0 0;font-size:12.5px;color:var(--m);">Super Administrator password control</p>
+        </div>
+      </div>
+
+      <div class="modal-target-box">
+        <div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:var(--m);font-weight:700;">Target Account</div>
+          <div id="resetModalOfficerName" style="font-weight:700;color:var(--t);font-size:14px;"></div>
+        </div>
+        <span id="resetModalOfficerRole" class="role-pill"></span>
+      </div>
+
+      <form id="resetPasswordForm" method="POST" action="" autocomplete="off" onsubmit="return handleResetSubmit(event)">
+        {% csrf_token %}
+        <div class="field" style="margin-bottom:14px;">
+          <label for="modalNewPw">New Password *</label>
+          <div class="pw-wrap">
+            <input
+              type="password"
+              id="modalNewPw"
+              name="new_password"
+              required
+              minlength="8"
+              autocomplete="new-password"
+              placeholder="Minimum 8 characters"
+            >
+            <button
+              type="button"
+              class="pw-toggle"
+              id="modalNewPwToggle"
+              aria-label="Show new password"
+              aria-pressed="false"
+              onclick="toggleFieldPw('modalNewPw', this)"
+            >Show</button>
+          </div>
+        </div>
+
+        <div class="field" style="margin-bottom:14px;">
+          <label for="modalConfirmPw">Confirm New Password *</label>
+          <div class="pw-wrap">
+            <input
+              type="password"
+              id="modalConfirmPw"
+              name="confirm_new_password"
+              required
+              minlength="8"
+              autocomplete="new-password"
+              placeholder="Re-enter new password"
+            >
+            <button
+              type="button"
+              class="pw-toggle"
+              id="modalConfirmPwToggle"
+              aria-label="Show confirm new password"
+              aria-pressed="false"
+              onclick="toggleFieldPw('modalConfirmPw', this)"
+            >Show</button>
+          </div>
+          <div id="modalPwMismatchError" class="field-error" style="display:none;">Passwords do not match.</div>
+        </div>
+
+        <div class="modal-safe-box">
+          Officer passwords are managed by the Super Administrator. Saving a new password immediately invalidates the old password and signs out any active sessions for this officer.
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" onclick="closeResetModal()" style="font-size:13px;padding:8px 16px;">Cancel</button>
+          <button type="submit" class="btn" style="font-size:13px;padding:8px 18px;">Save New Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create Super Administrator Modal -->
+  <div id="createSuperAdminModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="createSuperAdminModalTitle" onclick="handleBackdropClick(event, 'createSuperAdminModal')">
+    <div class="impact-modal" style="max-width:540px;">
+      <button type="button" class="modal-close" onclick="closeCreateSuperAdminModal()" aria-label="Close dialog">&times;</button>
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+        <div style="width:38px;height:38px;border-radius:50%;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;display:flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true">
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+        </div>
+        <div>
+          <h3 id="createSuperAdminModalTitle" style="margin:0;font-size:17px;color:#065f46;">Create Super Administrator</h3>
+          <p style="margin:2px 0 0;font-size:12.5px;color:var(--m);">Provision a separate administrator account for handover</p>
+        </div>
+      </div>
+
+      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-left:4px solid #16a34a;border-radius:6px;padding:10px 12px;font-size:12px;color:#166534;line-height:1.45;margin-bottom:16px;">
+        <strong>Administration Handover:</strong> A completely separate official account is provisioned for the incoming administrator. Both accounts remain active simultaneously during the handover. After the new administrator verifies access, the predecessor's account may be deactivated.
+      </div>
+
+      <form method="POST" action="{% url 'create_super_admin' %}" id="createSuperAdminForm" autocomplete="off">
+        {% csrf_token %}
+        <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:18px;">
+          <div class="field">
+            <label for="sa_full_name">Full Name *</label>
+            <input type="text" id="sa_full_name" name="full_name" class="auth-input" required placeholder="Administrator's full name" autocomplete="off">
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div class="field">
+              <label for="sa_cnic">CNIC (13 digits) *</label>
+              <input type="text" id="sa_cnic" name="cnic" class="auth-input" required placeholder="82201-1234567-1 or 13 digits" autocomplete="off" inputmode="numeric">
+            </div>
+            <div class="field">
+              <label for="sa_phone">Phone Number *</label>
+              <input type="tel" id="sa_phone" name="phone" class="auth-input" required placeholder="03001234567" autocomplete="off" inputmode="tel">
+            </div>
+          </div>
+          <div class="field">
+            <label for="sa_email">Official Email Address *</label>
+            <input type="email" id="sa_email" name="email" class="auth-input" required placeholder="admin@mirpur.ajk.gov.pk" autocomplete="off">
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div class="field">
+              <label for="sa_account_password">Initial Password *</label>
+              <input type="password" id="sa_account_password" name="account_password" class="auth-input" required minlength="8" placeholder="Min 8 characters" autocomplete="new-password">
+            </div>
+            <div class="field">
+              <label for="sa_confirm_password">Confirm Password *</label>
+              <input type="password" id="sa_confirm_password" name="confirm_password" class="auth-input" required minlength="8" placeholder="Repeat password" autocomplete="new-password">
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" onclick="closeCreateSuperAdminModal()" style="font-size:13px;padding:8px 16px;">Cancel</button>
+          <button type="submit" class="btn" style="font-size:13px;padding:8px 18px;background:#0b3d1f;color:#fff;border-color:#0b3d1f;">Create Super Administrator</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Deactivate Officer Confirmation Modal -->
+  <div id="deactivateOfficerModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="deactivateModalTitle" onclick="handleBackdropClick(event, 'deactivateOfficerModal')">
+    <div class="impact-modal">
+      <button type="button" class="modal-close" onclick="closeDeactivateModal()" aria-label="Close deactivate confirmation dialog">&times;</button>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="width:38px;height:38px;border-radius:50%;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;display:flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true">
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+        </div>
+        <div>
+          <h3 id="deactivateModalTitle" style="margin:0;font-size:17px;color:#9a3412;">Deactivate Officer Account</h3>
+          <p style="margin:2px 0 0;font-size:12.5px;color:var(--m);">Temporary access suspension &mdash; reversible</p>
+        </div>
+      </div>
+
+      <div class="modal-target-box">
+        <div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:var(--m);font-weight:700;">Target Account</div>
+          <div id="deactModalOfficerName" style="font-weight:700;color:var(--t);font-size:14px;"></div>
+        </div>
+        <span id="deactModalOfficerRole" class="role-pill"></span>
+      </div>
+
+      <div id="deactAssignmentsWarning" class="modal-warning-box" style="display:none;"></div>
+      <div id="deactNoAssignmentsNote" class="modal-safe-box" style="display:none;">
+        No open complaint assignments are currently linked to this officer. Complaint history, reports, and audit logs remain preserved.
+      </div>
+
+      <p style="font-size:13px;color:#334155;line-height:1.5;margin:0 0 18px 0;">
+        Deactivating temporarily stops sign-ins and terminates any active sessions while keeping the officer's account, complaints, reports, and history intact. You can reactivate this account later.
+      </p>
+
+      <form id="deactivateOfficerForm" method="POST" action="">
+        {% csrf_token %}
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" onclick="closeDeactivateModal()" style="font-size:13px;padding:8px 16px;">Cancel</button>
+          <button type="submit" class="btn btn-warn-solid" style="font-size:13px;padding:8px 18px;">Deactivate Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Archive Officer Confirmation Modal -->
+  <div id="archiveOfficerModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="archiveModalTitle" onclick="handleBackdropClick(event, 'archiveOfficerModal')">
+    <div class="impact-modal">
+      <button type="button" class="modal-close" onclick="closeArchiveModal()" aria-label="Close archive confirmation dialog">&times;</button>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="width:38px;height:38px;border-radius:50%;background:#fef3c7;color:#92400e;border:1px solid #fde68a;display:flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true">
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+        </div>
+        <div>
+          <h3 id="archiveModalTitle" style="margin:0;font-size:17px;color:#92400e;">Archive Officer Account</h3>
+          <p style="margin:2px 0 0;font-size:12.5px;color:var(--m);">For transferred or retired officers</p>
+        </div>
+      </div>
+
+      <div class="modal-target-box">
+        <div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:var(--m);font-weight:700;">Target Account</div>
+          <div id="archiveModalOfficerName" style="font-weight:700;color:var(--t);font-size:14px;"></div>
+        </div>
+        <span id="archiveModalOfficerRole" class="role-pill"></span>
+      </div>
+
+      <div id="archiveBlockedWarning" class="modal-warning-box" style="display:none;"></div>
+      <div id="archiveSafeNote" class="modal-safe-box" style="display:none;">
+        No outstanding open complaint assignments are held by this officer. This account is ready to be archived safely.
+      </div>
+
+      <p style="font-size:13px;color:#334155;line-height:1.5;margin:0 0 18px 0;">
+        Archiving stops portal access, hides the officer from the default directory and new-assignment dropdowns, and preserves their identity on all historical complaints, investigation reports, and decisions.
+      </p>
+
+      <form id="archiveOfficerForm" method="POST" action="">
+        {% csrf_token %}
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" onclick="closeArchiveModal()" style="font-size:13px;padding:8px 16px;">Cancel</button>
+          <button type="submit" id="archiveSubmitBtn" class="btn btn-archive-solid" style="font-size:13px;padding:8px 18px;">Archive Officer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Restore Officer Confirmation Modal -->
+  <div id="restoreOfficerModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="restoreModalTitle" onclick="handleBackdropClick(event, 'restoreOfficerModal')">
+    <div class="impact-modal">
+      <button type="button" class="modal-close" onclick="closeRestoreModal()" aria-label="Close restore confirmation dialog">&times;</button>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="width:38px;height:38px;border-radius:50%;background:#dcfce7;color:#166534;border:1px solid #bbf7d0;display:flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true">
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        </div>
+        <div>
+          <h3 id="restoreModalTitle" style="margin:0;font-size:17px;color:var(--g8);">Restore Archived Officer</h3>
+          <p style="margin:2px 0 0;font-size:12.5px;color:var(--m);">Return account to directory as Inactive</p>
+        </div>
+      </div>
+
+      <div class="modal-target-box">
+        <div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:var(--m);font-weight:700;">Target Account</div>
+          <div id="restoreModalOfficerName" style="font-weight:700;color:var(--t);font-size:14px;"></div>
+        </div>
+        <span id="restoreModalOfficerRole" class="role-pill"></span>
+      </div>
+
+      <div class="modal-safe-box">
+        Restoring returns this officer to the normal directory as <strong>Inactive</strong>. Sign-in remains disabled until you perform a separate <strong>Activate</strong> action after verifying their role and jurisdiction.
+      </div>
+
+      <form id="restoreOfficerForm" method="POST" action="">
+        {% csrf_token %}
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" onclick="closeRestoreModal()" style="font-size:13px;padding:8px 16px;">Cancel</button>
+          <button type="submit" class="btn" style="font-size:13px;padding:8px 18px;">Restore as Inactive</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Officer Permanently Confirmation Modal -->
+  <div id="deleteOfficerModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle" onclick="handleBackdropClick(event, 'deleteOfficerModal')">
+    <div class="impact-modal">
+      <button type="button" class="modal-close" onclick="closeDeleteModal()" aria-label="Close permanent deletion dialog">&times;</button>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="width:38px;height:38px;border-radius:50%;background:#fee2e2;color:#b42318;border:1px solid #fecaca;display:flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true">
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+        </div>
+        <div>
+          <h3 id="deleteModalTitle" style="margin:0;font-size:17px;color:#991b1b;">Delete Officer Permanently</h3>
+          <p style="margin:2px 0 0;font-size:12.5px;color:var(--m);">Irreversible removal &mdash; unused accounts only</p>
+        </div>
+      </div>
+
+      <div class="modal-target-box">
+        <div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:var(--m);font-weight:700;">Target Account</div>
+          <div id="deleteModalOfficerName" style="font-weight:700;color:var(--t);font-size:14px;"></div>
+        </div>
+        <span id="deleteModalOfficerRole" class="role-pill"></span>
+      </div>
+
+      <div id="deleteBlockedHistoryBox" class="modal-danger-box" style="display:none;">
+        {{ delete_blocked_history_message }}
+      </div>
+
+      <form id="deleteOfficerForm" method="POST" action="" autocomplete="off" onsubmit="return handleDeleteSubmit(event)">
+        {% csrf_token %}
+        <div id="deleteUnusedSection">
+          <div class="modal-danger-box">
+            <strong>Warning: This action cannot be undone.</strong> Permanently deleting this unused officer account removes it completely from the portal. Administrative creation and deletion audit logs are preserved independently.
+          </div>
+
+          <div class="field" style="margin-bottom:16px;">
+            <label for="deleteConfirmCnicInput">
+              Type the officer's CNIC (<code id="deleteTargetCnicCode" style="background:#f1f5f9;padding:1px 6px;border-radius:4px;font-size:12.5px;color:#0f172a;"></code>) to confirm *
+            </label>
+            <input
+              type="text"
+              id="deleteConfirmCnicInput"
+              name="confirm_cnic"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="XXXXX-XXXXXXX-X"
+              style="font-family:Consolas, Monaco, monospace;letter-spacing:0.03em;"
+            >
+            <div class="field-hint">Enter the 13-digit CNIC (with or without hyphens) to unlock permanent deletion.</div>
+            <div id="deleteCnicMismatchError" class="field-error" style="display:none;">Entered CNIC does not match this officer's CNIC.</div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" onclick="closeDeleteModal()" style="font-size:13px;padding:8px 16px;">Cancel</button>
+          <button type="button" id="deleteSwitchToArchiveBtn" class="btn btn-archive-solid" style="display:none;font-size:13px;padding:8px 18px;" onclick="switchDeleteToArchive()">Archive Officer Instead</button>
+          <button type="submit" id="deleteSubmitBtn" class="btn btn-danger-solid" style="font-size:13px;padding:8px 18px;" disabled>Delete Permanently</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="copy">&copy; 2026 Office of the Deputy Commissioner Mirpur. All rights reserved. &bull; Super Admin Portal</div>
+    </div>
+  </footer>
+
+  {{ hierarchy_data|json_script:"hierarchyData" }}
+  <script src="{% static 'js/csrf-sync.js' %}"></script>
+  <script src="{% static 'js/ac-tehsil-dropdown.js' %}"></script>
+  <script>
+    (function() {
+      "use strict";
+
+      // 1. Copy Shared Staff Login URL
+      window.copyStaffLoginUrl = function() {
+        var displayEl = document.getElementById("staffLoginUrlDisplay");
+        var copyBtn = document.getElementById("copyStaffLoginBtn");
+        var copyText = document.getElementById("copyStaffLoginText");
+        var urlToCopy = displayEl ? displayEl.textContent.trim() : (window.location.origin + "{% url 'staff_login' %}");
+
+        function markCopied() {
+          if (copyText) copyText.textContent = "Copied!";
+          if (copyBtn) copyBtn.style.background = "#059669";
+          setTimeout(function() {
+            if (copyText) copyText.textContent = "Copy Link";
+            if (copyBtn) copyBtn.style.background = "#15803d";
+          }, 2200);
+        }
+
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(urlToCopy).then(markCopied).catch(function() {
+            fallbackCopy(urlToCopy, markCopied);
+          });
+        } else {
+          fallbackCopy(urlToCopy, markCopied);
+        }
+      };
+
+      function fallbackCopy(text, cb) {
+        var temp = document.createElement("input");
+        temp.value = text;
+        document.body.appendChild(temp);
+        temp.select();
+        try {
+          document.execCommand("copy");
+          if (cb) cb();
+        } catch (err) {}
+        document.body.removeChild(temp);
+      }
+
+      // 2. Independent Show / Hide Password Toggle
+      window.toggleFieldPw = function(fieldId, btn) {
+        var input = document.getElementById(fieldId);
+        if (!input || !btn) return;
+        if (input.type === "password") {
+          input.type = "text";
+          btn.textContent = "Hide";
+          btn.setAttribute("aria-pressed", "true");
+        } else {
+          input.type = "password";
+          btn.textContent = "Show";
+          btn.setAttribute("aria-pressed", "false");
+        }
+      };
+
+      function resetPasswordInputState(fieldId, toggleEl) {
+        var input = document.getElementById(fieldId);
+        if (input) {
+          input.value = "";
+          input.type = "password";
+        }
+        if (toggleEl) {
+          toggleEl.textContent = "Show";
+          toggleEl.setAttribute("aria-pressed", "false");
+        }
+      }
+
+      // 3. Role-Dependent Jurisdiction Controller
+      var hierarchyList = [];
+      var hierarchyScript = document.getElementById("hierarchyData");
+      if (hierarchyScript && hierarchyScript.textContent) {
+        try {
+          hierarchyList = JSON.parse(hierarchyScript.textContent) || [];
+        } catch (err) {
+          hierarchyList = [];
+        }
+      }
+
+      var roleSelect = document.getElementById("id_role");
+      var acSelect = document.getElementById("id_ac_jurisdiction");
+      var tehsilSelect = document.getElementById("id_tehsil_jurisdiction");
+      var rolePendingNotice = document.getElementById("rolePendingNotice");
+      var dcBanner = document.getElementById("dcJurisdictionBanner");
+      var acField = document.getElementById("acJurisdictionField");
+      var acCoveredBox = document.getElementById("acCoveredTehsilsBox");
+      var acCoveredContent = document.getElementById("acCoveredTehsilsContent");
+      var tehsilField = document.getElementById("tehsilJurisdictionField");
+
+      function updateCoveredTehsilsPreview() {
+        if (!acCoveredContent || !acSelect) return;
+        var selectedAcId = acSelect.value;
+        if (!selectedAcId) {
+          acCoveredContent.textContent = "Select an AC jurisdiction above to view its associated tehsils.";
+          return;
+        }
+        var acObj = null;
+        for (var i = 0; i < hierarchyList.length; i++) {
+          if (String(hierarchyList[i].id) === String(selectedAcId)) {
+            acObj = hierarchyList[i];
+            break;
+          }
+        }
+        if (!acObj || !Array.isArray(acObj.tehsils) || acObj.tehsils.length === 0) {
+          acCoveredContent.textContent = "No active tehsils configured under this AC jurisdiction.";
+          return;
+        }
+        acCoveredContent.innerHTML = "";
+        var listWrap = document.createElement("div");
+        listWrap.className = "tehsil-pill-list";
+        for (var j = 0; j < acObj.tehsils.length; j++) {
+          var pill = document.createElement("span");
+          pill.className = "tehsil-pill";
+          pill.textContent = acObj.tehsils[j].name;
+          listWrap.appendChild(pill);
+        }
+        acCoveredContent.appendChild(listWrap);
+      }
+
+      function syncJurisdictionFields(clearIncompatible) {
+        if (!roleSelect) return;
+        var role = roleSelect.value;
+
+        if (role === "DC") {
+          if (rolePendingNotice) rolePendingNotice.style.display = "none";
+          if (dcBanner) dcBanner.style.display = "";
+          if (acField) acField.style.display = "none";
+          if (acCoveredBox) acCoveredBox.style.display = "none";
+          if (tehsilField) tehsilField.style.display = "none";
+          if (acSelect) {
+            acSelect.required = false;
+            if (clearIncompatible) {
+              acSelect.value = "";
+              acSelect.dispatchEvent(new Event("change"));
+            }
+          }
+          if (tehsilSelect) {
+            tehsilSelect.required = false;
+            if (clearIncompatible) tehsilSelect.value = "";
+          }
+        } else if (role === "AC") {
+          if (rolePendingNotice) rolePendingNotice.style.display = "none";
+          if (dcBanner) dcBanner.style.display = "none";
+          if (acField) acField.style.display = "";
+          if (acCoveredBox) acCoveredBox.style.display = "";
+          if (tehsilField) tehsilField.style.display = "none";
+          if (acSelect) acSelect.required = true;
+          if (tehsilSelect) {
+            tehsilSelect.required = false;
+            if (clearIncompatible) tehsilSelect.value = "";
+          }
+          updateCoveredTehsilsPreview();
+        } else if (role === "TEHSILDAR") {
+          if (rolePendingNotice) rolePendingNotice.style.display = "none";
+          if (dcBanner) dcBanner.style.display = "none";
+          if (acField) acField.style.display = "";
+          if (acCoveredBox) acCoveredBox.style.display = "none";
+          if (tehsilField) tehsilField.style.display = "";
+          if (acSelect) acSelect.required = true;
+          if (tehsilSelect) tehsilSelect.required = true;
+        } else {
+          if (rolePendingNotice) rolePendingNotice.style.display = "";
+          if (dcBanner) dcBanner.style.display = "none";
+          if (acField) acField.style.display = "none";
+          if (acCoveredBox) acCoveredBox.style.display = "none";
+          if (tehsilField) tehsilField.style.display = "none";
+          if (acSelect) {
+            acSelect.required = false;
+            if (clearIncompatible) {
+              acSelect.value = "";
+              acSelect.dispatchEvent(new Event("change"));
+            }
+          }
+          if (tehsilSelect) {
+            tehsilSelect.required = false;
+            if (clearIncompatible) tehsilSelect.value = "";
+          }
+        }
+      }
+
+      if (roleSelect) {
+        roleSelect.addEventListener("change", function() {
+          syncJurisdictionFields(true);
+        });
+        syncJurisdictionFields(false);
+      }
+      if (acSelect) {
+        acSelect.addEventListener("change", function() {
+          updateCoveredTehsilsPreview();
+        });
+      }
+
+      // 4. Create Officer Password Match Validation
+      window.handleCreateSubmit = function(e) {
+        var p1 = document.getElementById("id_account_password");
+        var p2 = document.getElementById("id_confirm_password");
+        var mismatchEl = document.getElementById("createPwMismatchError");
+        if (p1 && p2 && p1.value !== p2.value) {
+          if (mismatchEl) mismatchEl.style.display = "block";
+          p2.focus();
+          e.preventDefault();
+          return false;
+        }
+        if (mismatchEl) mismatchEl.style.display = "none";
+        return true;
+      };
+
+      // 5. Accessible Row Actions Dropdown Menu
+      var openMenuId = null;
+
+      window.closeAllActionMenus = function() {
+        var panels = document.querySelectorAll(".action-menu-panel.is-open");
+        for (var i = 0; i < panels.length; i++) {
+          panels[i].classList.remove("is-open");
+        }
+        var triggers = document.querySelectorAll(".action-menu-trigger[aria-expanded='true']");
+        for (var j = 0; j < triggers.length; j++) {
+          triggers[j].setAttribute("aria-expanded", "false");
+        }
+        openMenuId = null;
+      };
+
+      window.toggleActionMenu = function(e, officerId) {
+        e.stopPropagation();
+        var menu = document.getElementById("actionMenu-" + officerId);
+        var trigger = document.getElementById("actionTrigger-" + officerId);
+        if (!menu || !trigger) return;
+
+        var wasOpen = (openMenuId === officerId && menu.classList.contains("is-open"));
+        closeAllActionMenus();
+        if (wasOpen) return;
+
+        menu.classList.add("is-open");
+        trigger.setAttribute("aria-expanded", "true");
+        openMenuId = officerId;
+
+        var rect = trigger.getBoundingClientRect();
+        var menuWidth = menu.offsetWidth || 186;
+        var menuHeight = menu.offsetHeight || 140;
+
+        var left = rect.right - menuWidth;
+        if (left < 12) left = 12;
+        if (left + menuWidth > window.innerWidth - 12) {
+          left = Math.max(12, window.innerWidth - menuWidth - 12);
+        }
+
+        var top = rect.bottom + 6;
+        if (top + menuHeight > window.innerHeight - 12 && rect.top - menuHeight - 6 > 12) {
+          top = rect.top - menuHeight - 6;
+        }
+
+        menu.style.left = left + "px";
+        menu.style.top = top + "px";
+      };
+
+      document.addEventListener("click", function(e) {
+        if (!openMenuId) return;
+        var activeMenu = document.getElementById("actionMenu-" + openMenuId);
+        var activeTrigger = document.getElementById("actionTrigger-" + openMenuId);
+        if (activeMenu && activeMenu.contains(e.target)) return;
+        if (activeTrigger && activeTrigger.contains(e.target)) return;
+        closeAllActionMenus();
+      });
+
+      window.addEventListener("scroll", function() {
+        if (openMenuId) closeAllActionMenus();
+      }, true);
+
+      window.addEventListener("resize", function() {
+        if (openMenuId) closeAllActionMenus();
+      });
+
+      // 6. CSRF Helper for Dynamic Modal Forms
+      function syncFormCsrf(formEl) {
+        if (!formEl) return;
+        var cookies = document.cookie ? document.cookie.split(";") : [];
+        for (var i = 0; i < cookies.length; i++) {
+          var c = cookies[i].trim();
+          if (c.indexOf("csrftoken=") === 0) {
+            var tokenVal = decodeURIComponent(c.substring("csrftoken=".length));
+            var inp = formEl.querySelector('input[name="csrfmiddlewaretoken"]');
+            if (inp && tokenVal) inp.value = tokenVal;
+            break;
+          }
+        }
+      }
+
+      // 7. Reset Password Modal
+      var resetModal = document.getElementById("resetPasswordModal");
+      var resetForm = document.getElementById("resetPasswordForm");
+      var resetNameEl = document.getElementById("resetModalOfficerName");
+      var resetRoleEl = document.getElementById("resetModalOfficerRole");
+      var resetMismatchEl = document.getElementById("modalPwMismatchError");
+
+      window.openResetModal = function(officerId, officerName, officerRole) {
+        if (!resetModal || !resetForm) return;
+        resetForm.action = "/portal-admin/officers/" + officerId + "/reset-password/";
+        if (resetNameEl) resetNameEl.textContent = officerName;
+        if (resetRoleEl) resetRoleEl.textContent = officerRole;
+        resetPasswordInputState("modalNewPw", document.getElementById("modalNewPwToggle"));
+        resetPasswordInputState("modalConfirmPw", document.getElementById("modalConfirmPwToggle"));
+        if (resetMismatchEl) resetMismatchEl.style.display = "none";
+        syncFormCsrf(resetForm);
+        resetModal.classList.add("is-active");
+        var firstInput = document.getElementById("modalNewPw");
+        if (firstInput) setTimeout(function() { firstInput.focus(); }, 40);
+      };
+
+      window.closeResetModal = function() {
+        if (!resetModal) return;
+        resetModal.classList.remove("is-active");
+        resetPasswordInputState("modalNewPw", document.getElementById("modalNewPwToggle"));
+        resetPasswordInputState("modalConfirmPw", document.getElementById("modalConfirmPwToggle"));
+        if (resetMismatchEl) resetMismatchEl.style.display = "none";
+      };
+
+      window.handleResetSubmit = function(e) {
+        var p1 = document.getElementById("modalNewPw");
+        var p2 = document.getElementById("modalConfirmPw");
+        if (p1 && p2 && p1.value !== p2.value) {
+          if (resetMismatchEl) resetMismatchEl.style.display = "block";
+          p2.focus();
+          e.preventDefault();
+          return false;
+        }
+        if (resetMismatchEl) resetMismatchEl.style.display = "none";
+        return true;
+      };
+
+      // 8. Deactivate Officer Modal
+      var deactModal = document.getElementById("deactivateOfficerModal");
+      var deactForm = document.getElementById("deactivateOfficerForm");
+      var deactNameEl = document.getElementById("deactModalOfficerName");
+      var deactRoleEl = document.getElementById("deactModalOfficerRole");
+      var deactWarnEl = document.getElementById("deactAssignmentsWarning");
+      var deactSafeEl = document.getElementById("deactNoAssignmentsNote");
+
+      window.openDeactivateModal = function(officerId, officerName, officerRole, openCount, openRefsCsv) {
+        if (!deactModal || !deactForm) return;
+        deactForm.action = "/portal-admin/officers/" + officerId + "/toggle-status/";
+        if (deactNameEl) deactNameEl.textContent = officerName;
+        if (deactRoleEl) deactRoleEl.textContent = officerRole;
+
+        var countNum = parseInt(openCount, 10) || 0;
+        if (countNum > 0) {
+          if (deactSafeEl) deactSafeEl.style.display = "none";
+          if (deactWarnEl) {
+            deactWarnEl.style.display = "block";
+            deactWarnEl.textContent = "";
+            var strong = document.createElement("strong");
+            strong.textContent = "Outstanding Assignments (" + countNum + "): ";
+            deactWarnEl.appendChild(strong);
+            var detail = "This officer currently holds " + countNum + " open complaint assignment" + (countNum === 1 ? "" : "s");
+            if (openRefsCsv) {
+              detail += " (" + openRefsCsv + ")";
+            }
+            detail += ". Deactivation preserves all complaint records, assignment history, and audit logs, but active cases should be reviewed or reassigned so they are not left unattended.";
+            deactWarnEl.appendChild(document.createTextNode(detail));
+          }
+        } else {
+          if (deactWarnEl) deactWarnEl.style.display = "none";
+          if (deactSafeEl) deactSafeEl.style.display = "block";
+        }
+
+        syncFormCsrf(deactForm);
+        deactModal.classList.add("is-active");
+      };
+
+      window.closeDeactivateModal = function() {
+        if (!deactModal) return;
+        deactModal.classList.remove("is-active");
+      };
+
+      // 9. Archive Officer Modal
+      var archiveModal = document.getElementById("archiveOfficerModal");
+      var archiveForm = document.getElementById("archiveOfficerForm");
+      var archiveNameEl = document.getElementById("archiveModalOfficerName");
+      var archiveRoleEl = document.getElementById("archiveModalOfficerRole");
+      var archiveWarnEl = document.getElementById("archiveBlockedWarning");
+      var archiveSafeEl = document.getElementById("archiveSafeNote");
+      var archiveSubmitBtn = document.getElementById("archiveSubmitBtn");
+
+      window.openArchiveModal = function(officerId, officerName, officerRole, openCount, openRefsCsv) {
+        if (!archiveModal || !archiveForm) return;
+        archiveForm.action = "/portal-admin/officers/" + officerId + "/archive/";
+        if (archiveNameEl) archiveNameEl.textContent = officerName;
+        if (archiveRoleEl) archiveRoleEl.textContent = officerRole;
+
+        var countNum = parseInt(openCount, 10) || 0;
+        if (countNum > 0) {
+          if (archiveSafeEl) archiveSafeEl.style.display = "none";
+          if (archiveWarnEl) {
+            archiveWarnEl.style.display = "block";
+            archiveWarnEl.textContent = "";
+            var strong = document.createElement("strong");
+            strong.textContent = "Action Blocked — Outstanding Work (" + countNum + "): ";
+            archiveWarnEl.appendChild(strong);
+            var detail = "This officer currently holds " + countNum + " open complaint assignment" + (countNum === 1 ? "" : "s");
+            if (openRefsCsv) {
+              detail += " (" + openRefsCsv + ")";
+            }
+            detail += ". Please reassign or complete these open complaints through the authorized DC/AC workflow before archiving this account.";
+            archiveWarnEl.appendChild(document.createTextNode(detail));
+          }
+          if (archiveSubmitBtn) archiveSubmitBtn.disabled = true;
+        } else {
+          if (archiveWarnEl) archiveWarnEl.style.display = "none";
+          if (archiveSafeEl) archiveSafeEl.style.display = "block";
+          if (archiveSubmitBtn) archiveSubmitBtn.disabled = false;
+        }
+
+        syncFormCsrf(archiveForm);
+        archiveModal.classList.add("is-active");
+      };
+
+      window.closeArchiveModal = function() {
+        if (!archiveModal) return;
+        archiveModal.classList.remove("is-active");
+      };
+
+      // 10. Restore Officer Modal
+      var restoreModal = document.getElementById("restoreOfficerModal");
+      var restoreForm = document.getElementById("restoreOfficerForm");
+      var restoreNameEl = document.getElementById("restoreModalOfficerName");
+      var restoreRoleEl = document.getElementById("restoreModalOfficerRole");
+
+      window.openRestoreModal = function(officerId, officerName, officerRole) {
+        if (!restoreModal || !restoreForm) return;
+        restoreForm.action = "/portal-admin/officers/" + officerId + "/restore/";
+        if (restoreNameEl) restoreNameEl.textContent = officerName;
+        if (restoreRoleEl) restoreRoleEl.textContent = officerRole;
+        syncFormCsrf(restoreForm);
+        restoreModal.classList.add("is-active");
+      };
+
+      window.closeRestoreModal = function() {
+        if (!restoreModal) return;
+        restoreModal.classList.remove("is-active");
+      };
+
+      // 11. Delete Officer Permanently Modal
+      var deleteModal = document.getElementById("deleteOfficerModal");
+      var deleteForm = document.getElementById("deleteOfficerForm");
+      var deleteNameEl = document.getElementById("deleteModalOfficerName");
+      var deleteRoleEl = document.getElementById("deleteModalOfficerRole");
+      var deleteBlockedBox = document.getElementById("deleteBlockedHistoryBox");
+      var deleteUnusedSection = document.getElementById("deleteUnusedSection");
+      var deleteTargetCnicCode = document.getElementById("deleteTargetCnicCode");
+      var deleteConfirmInput = document.getElementById("deleteConfirmCnicInput");
+      var deleteMismatchError = document.getElementById("deleteCnicMismatchError");
+      var deleteSubmitBtn = document.getElementById("deleteSubmitBtn");
+      var deleteSwitchArchiveBtn = document.getElementById("deleteSwitchToArchiveBtn");
+
+      var currentDeleteContext = null;
+
+      function normalizeCnicDigits(val) {
+        return String(val || "").replace(/[^0-9]/g, "");
+      }
+
+      function syncDeleteConfirmButtonState() {
+        if (!currentDeleteContext || currentDeleteContext.hasHistory) {
+          if (deleteSubmitBtn) deleteSubmitBtn.disabled = true;
+          return;
+        }
+        var typedDigits = normalizeCnicDigits(deleteConfirmInput ? deleteConfirmInput.value : "");
+        var expectedDigits = normalizeCnicDigits(currentDeleteContext.rawCnic);
+        var matches = (typedDigits.length === 13 && typedDigits === expectedDigits);
+        if (deleteSubmitBtn) deleteSubmitBtn.disabled = !matches;
+        if (matches && deleteMismatchError) deleteMismatchError.style.display = "none";
+      }
+
+      if (deleteConfirmInput) {
+        deleteConfirmInput.addEventListener("input", syncDeleteConfirmButtonState);
+      }
+
+      window.openDeleteModal = function(officerId, officerName, officerRole, formattedCnic, rawCnic, hasHistory, isArchived, openCount, openRefsCsv) {
+        if (!deleteModal || !deleteForm) return;
+        currentDeleteContext = {
+          officerId: officerId,
+          officerName: officerName,
+          officerRole: officerRole,
+          formattedCnic: formattedCnic,
+          rawCnic: rawCnic,
+          hasHistory: Boolean(hasHistory),
+          isArchived: Boolean(isArchived),
+          openCount: openCount,
+          openRefsCsv: openRefsCsv
+        };
+
+        deleteForm.action = "/portal-admin/officers/" + officerId + "/delete/";
+        if (deleteNameEl) deleteNameEl.textContent = officerName;
+        if (deleteRoleEl) deleteRoleEl.textContent = officerRole;
+        if (deleteTargetCnicCode) deleteTargetCnicCode.textContent = formattedCnic || rawCnic;
+        if (deleteConfirmInput) deleteConfirmInput.value = "";
+        if (deleteMismatchError) deleteMismatchError.style.display = "none";
+
+        if (currentDeleteContext.hasHistory) {
+          if (deleteBlockedBox) deleteBlockedBox.style.display = "block";
+          if (deleteUnusedSection) deleteUnusedSection.style.display = "none";
+          if (deleteConfirmInput) deleteConfirmInput.required = false;
+          if (deleteSubmitBtn) {
+            deleteSubmitBtn.style.display = "none";
+            deleteSubmitBtn.disabled = true;
+          }
+          if (deleteSwitchArchiveBtn) {
+            deleteSwitchArchiveBtn.style.display = currentDeleteContext.isArchived ? "none" : "";
+          }
+        } else {
+          if (deleteBlockedBox) deleteBlockedBox.style.display = "none";
+          if (deleteUnusedSection) deleteUnusedSection.style.display = "block";
+          if (deleteConfirmInput) deleteConfirmInput.required = true;
+          if (deleteSwitchArchiveBtn) deleteSwitchArchiveBtn.style.display = "none";
+          if (deleteSubmitBtn) {
+            deleteSubmitBtn.style.display = "";
+            deleteSubmitBtn.disabled = true;
+          }
+          setTimeout(function() {
+            if (deleteConfirmInput) deleteConfirmInput.focus();
+          }, 40);
+        }
+
+        syncFormCsrf(deleteForm);
+        deleteModal.classList.add("is-active");
+      };
+
+      window.closeDeleteModal = function() {
+        if (!deleteModal) return;
+        deleteModal.classList.remove("is-active");
+        if (deleteConfirmInput) deleteConfirmInput.value = "";
+        if (deleteMismatchError) deleteMismatchError.style.display = "none";
+        currentDeleteContext = null;
+      };
+
+      window.switchDeleteToArchive = function() {
+        if (!currentDeleteContext) return;
+        var ctx = currentDeleteContext;
+        closeDeleteModal();
+        openArchiveModal(ctx.officerId, ctx.officerName, ctx.officerRole, ctx.openCount, ctx.openRefsCsv);
+      };
+
+      window.handleDeleteSubmit = function(e) {
+        if (!currentDeleteContext || currentDeleteContext.hasHistory) {
+          e.preventDefault();
+          return false;
+        }
+        var typedDigits = normalizeCnicDigits(deleteConfirmInput ? deleteConfirmInput.value : "");
+        var expectedDigits = normalizeCnicDigits(currentDeleteContext.rawCnic);
+        if (typedDigits.length !== 13 || typedDigits !== expectedDigits) {
+          if (deleteMismatchError) deleteMismatchError.style.display = "block";
+          if (deleteConfirmInput) deleteConfirmInput.focus();
+          e.preventDefault();
+          return false;
+        }
+        if (deleteMismatchError) deleteMismatchError.style.display = "none";
+        return true;
+      };
+
+      var superAdminModal = document.getElementById("createSuperAdminModal");
+
+      window.openCreateSuperAdminModal = function() {
+        if (!superAdminModal) return;
+        superAdminModal.classList.add("is-active");
+        var nameInput = document.getElementById("sa_full_name");
+        if (nameInput) setTimeout(function() { nameInput.focus(); }, 100);
+      };
+
+      window.closeCreateSuperAdminModal = function() {
+        if (!superAdminModal) return;
+        superAdminModal.classList.remove("is-active");
+      };
+
+      window.handleBackdropClick = function(e, modalId) {
+        if (e.target && e.target.id === modalId) {
+          if (modalId === "createSuperAdminModal") closeCreateSuperAdminModal();
+          if (modalId === "resetPasswordModal") closeResetModal();
+          if (modalId === "deactivateOfficerModal") closeDeactivateModal();
+          if (modalId === "archiveOfficerModal") closeArchiveModal();
+          if (modalId === "restoreOfficerModal") closeRestoreModal();
+          if (modalId === "deleteOfficerModal") closeDeleteModal();
+        }
+      };
+
+      document.addEventListener("keydown", function(e) {
+        if (e.key === "Escape") {
+          closeAllActionMenus();
+          if (superAdminModal && superAdminModal.classList.contains("is-active")) closeCreateSuperAdminModal();
+          if (resetModal && resetModal.classList.contains("is-active")) closeResetModal();
+          if (deactModal && deactModal.classList.contains("is-active")) closeDeactivateModal();
+          if (archiveModal && archiveModal.classList.contains("is-active")) closeArchiveModal();
+          if (restoreModal && restoreModal.classList.contains("is-active")) closeRestoreModal();
+          if (deleteModal && deleteModal.classList.contains("is-active")) closeDeleteModal();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

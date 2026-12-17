@@ -1,0 +1,149 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Security Verification Notice | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=4.5">
+  <style>
+    .csrf-card {
+      max-width: 600px;
+      margin: 60px auto;
+      background: var(--w);
+      border: 1px solid var(--b);
+      border-radius: var(--r);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+      overflow: hidden;
+      text-align: center;
+    }
+    .csrf-header {
+      background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%);
+      color: #fff;
+      padding: 32px 24px 28px;
+    }
+    .csrf-icon {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 14px;
+      background: rgba(255,255,255,0.18);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .csrf-body {
+      padding: 32px 28px;
+      text-align: left;
+    }
+    .reasons-list {
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin: 20px 0;
+      font-size: 13.5px;
+      color: #334155;
+      line-height: 1.6;
+    }
+    .reasons-list li {
+      margin-bottom: 8px;
+    }
+    .reasons-list li:last-child {
+      margin-bottom: 0;
+    }
+    .action-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 24px;
+    }
+    @media(min-width: 480px) {
+      .action-buttons {
+        flex-direction: row;
+        justify-content: center;
+      }
+    }
+  </style>
+</head>
+<body style="background:#F0FDF4; min-height:100vh; display:flex; flex-direction:column;">
+  <header class="header">
+    <div class="container">
+      <div class="brand">
+        <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&amp;K Government">
+        <div>
+          <h1>Mirpur Citizen Portal</h1>
+          <p>Office of the Deputy Commissioner, Mirpur</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="container" style="flex:1;">
+    <main class="csrf-card">
+      <div class="csrf-header">
+        <div class="csrf-icon">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+        </div>
+        <h2 style="margin:0; font-size:22px; font-weight:700;">Security Verification Notice</h2>
+        <p style="margin:6px 0 0; font-size:13.5px; opacity:0.9;">CSRF Protection &bull; Safe Request Recovery</p>
+      </div>
+
+      <div class="csrf-body">
+        <p style="font-size:15px; color:#1E293B; line-height:1.6; margin:0 0 12px; font-weight:500;">
+          Your request could not be processed because the security verification token was missing, stale, or from an earlier session.
+        </p>
+        <p style="font-size:13.5px; color:#64748B; margin:0 0 16px;">
+          For your protection, state-changing actions are never executed with mismatched or expired security credentials.
+        </p>
+
+        <div class="reasons-list">
+          <strong style="display:block; color:#0F172A; margin-bottom:8px; font-size:13.5px;">Common reasons this occurs:</strong>
+          <ul style="margin:0; padding-left:18px;">
+            <li><strong>Multiple Browser Tabs:</strong> You signed in, signed out, or switched user accounts in another tab of this browser.</li>
+            <li><strong>Page Inactivity:</strong> The form remained open longer than the security session lifetime.</li>
+            <li><strong>Browser Back Navigation:</strong> The page was restored from browser cache without a fresh security token.</li>
+          </ul>
+        </div>
+
+        <p style="font-size:13px; color:#475569; margin:0 0 20px;">
+          <strong>How to proceed safely:</strong> Simply reload the form to obtain a fresh security token, or sign in again if your session has ended.
+        </p>
+
+        <div class="action-buttons">
+          <button type="button" onclick="window.location.reload();" class="btn" style="background:var(--g7); color:#fff; padding:11px 24px; font-weight:700; cursor:pointer; border:none; font-size:14px;">
+            &#8635; Reload Page Safely
+          </button>
+          {% if request.user.is_authenticated %}
+            {% if request.user.role == 'CITIZEN' %}
+            <a href="{% url 'citizen_dashboard' %}" class="btn btn-outline" style="padding:11px 20px; font-weight:600; text-decoration:none; text-align:center;">
+              Citizen Dashboard
+            </a>
+            {% else %}
+            <a href="{% url 'staff_dashboard' %}" class="btn btn-outline" style="padding:11px 20px; font-weight:600; text-decoration:none; text-align:center;">
+              Staff Dashboard
+            </a>
+            {% endif %}
+          {% else %}
+          <a href="{% url 'staff_login' %}" class="btn btn-outline" style="padding:11px 20px; font-weight:600; text-decoration:none; text-align:center;">
+            Officer Sign In
+          </a>
+          <a href="{% url 'login' %}" class="btn btn-outline" style="padding:11px 20px; font-weight:600; text-decoration:none; text-align:center;">
+            Citizen Sign In
+          </a>
+          {% endif %}
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="copy">&copy; 2026 Office of the Deputy Commissioner Mirpur. All rights reserved. &bull; Security &amp; Data Protection</div>
+    </div>
+  </footer>
+</body>
+</html>

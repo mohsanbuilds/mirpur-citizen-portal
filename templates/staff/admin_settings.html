@@ -1,0 +1,1293 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portal Setup | DC Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=4.5">
+  <style>
+    .settings-nav {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+      border-bottom: 2px solid var(--b);
+      padding-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .settings-tab-btn {
+      padding: 8px 18px;
+      border-radius: var(--r);
+      font-weight: 600;
+      font-size: 13.5px;
+      background: var(--w);
+      border: 1px solid var(--b);
+      color: var(--t);
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .settings-tab-btn:hover {
+      background: #f1f8f3;
+      border-color: var(--g7);
+      color: var(--g7);
+    }
+    .settings-tab-btn.is-active {
+      background: var(--g7);
+      color: var(--w);
+      border-color: var(--g7);
+      box-shadow: 0 2px 4px rgba(11, 61, 31, 0.15);
+    }
+    .settings-tab-btn .tab-count {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: rgba(0, 0, 0, 0.08);
+      color: inherit;
+    }
+    .settings-tab-btn.is-active .tab-count {
+      background: rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+    }
+    .settings-panel {
+      display: none;
+    }
+    .settings-panel.is-active {
+      display: block;
+    }
+    .portal-table-wrap {
+      width: 100%;
+      border-radius: var(--r);
+      border: 1px solid var(--b);
+      overflow-x: auto;
+      overflow-y: visible;
+      background: var(--w);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      position: relative;
+      -webkit-overflow-scrolling: touch;
+    }
+    .portal-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      text-align: left;
+    }
+    .portal-table th {
+      background: #0b3d1f;
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 12px 16px;
+      border: none;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .portal-table td {
+      padding: 12px 16px;
+      border-bottom: 1px solid #eef2f0;
+      color: var(--t);
+      vertical-align: middle;
+    }
+    .portal-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    .portal-table tbody tr:hover {
+      background: #fafcfb;
+    }
+
+    /* Column Alignment & Width Classes */
+    .portal-table th.th-center,
+    .portal-table td.td-center {
+      text-align: center;
+    }
+    .portal-table th.th-officers,
+    .portal-table td.td-officers {
+      width: 185px;
+      min-width: 175px;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .portal-table th.th-actions,
+    .portal-table td.td-actions {
+      width: 145px;
+      min-width: 135px;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .portal-table th.th-count,
+    .portal-table td.td-count {
+      width: 135px;
+      min-width: 120px;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .portal-table th.th-status,
+    .portal-table td.td-status {
+      width: 120px;
+      min-width: 105px;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    /* Badges (Visually Distinct from Clickable Buttons) */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      user-select: none;
+      pointer-events: none;
+      vertical-align: middle;
+      line-height: 1.3;
+    }
+    .badge-active {
+      background-color: #dcfce7;
+      color: #166534;
+      border: 1px solid #bbf7d0;
+    }
+    .badge-active::before {
+      content: "";
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: #16a34a;
+    }
+    .badge-inactive {
+      background-color: #f1f5f9;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+    }
+    .badge-inactive::before {
+      content: "";
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: #94a3b8;
+    }
+    .badge-fallback {
+      background-color: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+      pointer-events: none;
+    }
+
+    /* Interactive Complaint Count Links / Buttons */
+    .btn-impact-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 28px;
+      padding: 3px 12px;
+      border-radius: 8px;
+      border: 1px solid #a7f3d0;
+      background-color: #ecfdf5;
+      color: #065f46;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      vertical-align: middle;
+      box-sizing: border-box;
+      transition:
+        background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-impact-count:hover {
+      background-color: #0b3d1f;
+      border-color: #0b3d1f;
+      color: #ffffff;
+      transform: translateY(-1.5px);
+      box-shadow: 0 3px 8px rgba(11, 61, 31, 0.22);
+    }
+    .btn-impact-count:active {
+      transform: translateY(0);
+      box-shadow: 0 1px 2px rgba(11, 61, 31, 0.2);
+    }
+    .btn-impact-count:focus-visible {
+      outline: 2px solid #059669;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+    }
+    .count-zero {
+      display: inline-block;
+      color: var(--m);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 3px 10px;
+      user-select: none;
+    }
+
+    /* ========================================================
+       SHARED POLISHED BUTTONS
+       ======================================================== */
+
+    /* Secondary Buttons: View Officers & Manage Officers */
+    .btn-portal-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 42px;
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1.5px solid #10b981;
+      background-color: #ecfdf5;
+      color: #064e3b;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      white-space: nowrap;
+      cursor: pointer;
+      box-sizing: border-box;
+      vertical-align: middle;
+      line-height: 1.2;
+      transition:
+        background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-portal-secondary .btn-icon-start {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      color: #059669;
+      transition: color 200ms ease;
+    }
+    .btn-portal-secondary .btn-arrow {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      color: #059669;
+      transition:
+        transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 200ms ease;
+    }
+    .btn-portal-secondary:hover {
+      background-color: #0b3d1f;
+      color: #ffffff;
+      border-color: #0b3d1f;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(11, 61, 31, 0.22);
+      text-decoration: none;
+    }
+    .btn-portal-secondary:hover .btn-icon-start,
+    .btn-portal-secondary:hover .btn-arrow {
+      color: #ffffff;
+    }
+    .btn-portal-secondary:hover .btn-arrow {
+      transform: translateX(3px);
+    }
+    .btn-portal-secondary:active {
+      transform: translateY(0);
+      box-shadow: 0 1px 3px rgba(11, 61, 31, 0.25);
+      background-color: #072a15;
+      border-color: #072a15;
+    }
+    .btn-portal-secondary:focus-visible {
+      outline: 2px solid #059669;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.3);
+    }
+
+    /* Primary Buttons: Add Complaint Category & Modal Save */
+    .btn-portal-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 42px;
+      padding: 8px 18px;
+      border-radius: 10px;
+      border: 1.5px solid #0b3d1f;
+      background-color: #0b3d1f;
+      color: #ffffff;
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: none;
+      white-space: nowrap;
+      cursor: pointer;
+      box-sizing: border-box;
+      vertical-align: middle;
+      line-height: 1.2;
+      transition:
+        background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-portal-primary .btn-icon-start {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      color: #ffffff;
+    }
+    .btn-portal-primary:hover {
+      background-color: #072a15;
+      border-color: #072a15;
+      color: #ffffff;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 14px rgba(11, 61, 31, 0.3);
+      text-decoration: none;
+    }
+    .btn-portal-primary:active {
+      transform: translateY(0);
+      background-color: #051c0e;
+      border-color: #051c0e;
+      box-shadow: 0 1px 3px rgba(11, 61, 31, 0.25);
+    }
+    .btn-portal-primary:focus-visible {
+      outline: 2px solid #059669;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.3);
+    }
+
+    /* Modal Secondary Cancel Button */
+    .btn-portal-cancel {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 8px 18px;
+      border-radius: 10px;
+      border: 1.5px solid #cbd5e1;
+      background-color: #ffffff;
+      color: #475569;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      box-sizing: border-box;
+      transition:
+        background-color 200ms ease,
+        border-color 200ms ease,
+        color 200ms ease;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-portal-cancel:hover {
+      background-color: #f8fafc;
+      border-color: #94a3b8;
+      color: #1e293b;
+    }
+    .btn-portal-cancel:active {
+      background-color: #f1f5f9;
+    }
+    .btn-portal-cancel:focus-visible {
+      outline: 2px solid #94a3b8;
+      outline-offset: 2px;
+    }
+
+    /* Actions Dropdown Trigger Button */
+    .actions-dropdown {
+      position: relative;
+      display: inline-block;
+    }
+    .actions-toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1.5px solid #cbd5e1;
+      background-color: #ffffff;
+      color: #1e293b;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      box-sizing: border-box;
+      transition:
+        background-color 200ms ease,
+        border-color 200ms ease,
+        box-shadow 200ms ease,
+        transform 200ms ease;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .actions-toggle-btn .actions-chevron {
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+      stroke-width: 2.5;
+      color: #64748b;
+      transition: transform 200ms ease, color 200ms ease;
+    }
+    .actions-toggle-btn:hover {
+      background-color: #f8fafc;
+      border-color: #94a3b8;
+      color: #0f172a;
+    }
+    .actions-toggle-btn:hover .actions-chevron {
+      color: #0f172a;
+    }
+    .actions-dropdown.is-open .actions-toggle-btn {
+      border-color: #10b981;
+      background-color: #ecfdf5;
+      color: #064e3b;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+    }
+    .actions-dropdown.is-open .actions-toggle-btn .actions-chevron {
+      transform: rotate(180deg);
+      color: #059669;
+    }
+    .actions-toggle-btn:focus-visible {
+      outline: 2px solid #059669;
+      outline-offset: 2px;
+    }
+
+    .actions-menu {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: calc(100% + 4px);
+      min-width: 150px;
+      background: var(--w);
+      border: 1px solid var(--b);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(11, 61, 31, 0.16);
+      z-index: 1100;
+      padding: 4px 0;
+    }
+    .actions-dropdown.is-open .actions-menu {
+      display: block;
+    }
+    .actions-menu-item {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      padding: 8px 14px;
+      font-size: 12.5px;
+      font-weight: 500;
+      text-align: left;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      color: var(--t);
+      transition: background 0.15s ease, color 0.15s ease;
+      text-decoration: none;
+      box-sizing: border-box;
+      gap: 6px;
+    }
+    .actions-menu-item:hover, .actions-menu-item:focus {
+      background: #f1f8f3;
+      color: var(--g7);
+      outline: none;
+    }
+    .actions-menu-item.text-warn {
+      color: #b45309;
+    }
+    .actions-menu-item.text-warn:hover {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .actions-menu-item.text-success {
+      color: #166534;
+    }
+    .actions-menu-item.text-success:hover {
+      background: #dcfce7;
+      color: #14532d;
+    }
+
+    /* Section Head Bar & Notices */
+    .section-head-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .discrepancy-card {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-left: 4px solid #f59e0b;
+      padding: 12px 16px;
+      border-radius: 0 var(--r) var(--r) 0;
+      margin-bottom: 16px;
+      color: #92400e;
+    }
+    .discrepancy-card h4 {
+      margin: 0 0 4px 0;
+      font-size: 13.5px;
+      color: #92400e;
+    }
+    .discrepancy-card ul {
+      margin: 4px 0 0 0;
+      padding-left: 20px;
+      font-size: 12.5px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(11, 61, 31, 0.45);
+      backdrop-filter: blur(4px);
+      z-index: 1200;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.is-active {
+      display: flex;
+    }
+    .compact-modal {
+      background: var(--w);
+      border-radius: var(--r);
+      max-width: 480px;
+      width: 100%;
+      max-height: 85vh;
+      overflow-y: auto;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+      border: 1px solid var(--b);
+      padding: 22px;
+      position: relative;
+    }
+    .impact-modal {
+      background: var(--w);
+      border-radius: var(--r);
+      max-width: 680px;
+      width: 100%;
+      max-height: 85vh;
+      overflow-y: auto;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+      border: 1px solid var(--b);
+      padding: 24px;
+      position: relative;
+    }
+    .modal-close {
+      position: absolute;
+      top: 14px;
+      right: 18px;
+      font-size: 24px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      color: var(--m);
+      line-height: 1;
+    }
+    .modal-close:hover {
+      color: var(--t);
+    }
+    .modal-form-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    /* Accessibility: Reduced Motion */
+    @media (prefers-reduced-motion: reduce) {
+      .btn-portal-secondary,
+      .btn-portal-primary,
+      .btn-portal-cancel,
+      .actions-toggle-btn,
+      .btn-impact-count,
+      .btn-portal-secondary .btn-arrow,
+      .actions-toggle-btn .actions-chevron {
+        transition: none !important;
+        transform: none !important;
+        box-shadow: none !important;
+      }
+      .btn-portal-secondary:hover,
+      .btn-portal-primary:hover,
+      .btn-impact-count:hover {
+        transform: none !important;
+      }
+      .btn-portal-secondary:hover .btn-arrow {
+        transform: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="container">
+      <div class="brand">
+        <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&amp;K Logo">
+        <div>
+          <h1>Mirpur Citizen Portal</h1>
+          <p>Office of the Deputy Commissioner, Mirpur</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash">
+    {% if request.user.role == 'SUPER_ADMIN' %}
+      {% include "staff/includes/admin_sidebar.html" %}
+    {% else %}
+      <aside class="sidebar">
+        <h4>DC Administration</h4>
+        <a href="{% url 'dc_dashboard' %}">Grievance Overview</a>
+        <a href="{% url 'dc_complaint_analytics' %}">Complaint Analytics</a>
+        <a href="{% url 'admin_locations' %}" class="active">Portal Setup</a>
+        <div style="padding: 20px;">
+          <form method="POST" action="{% url 'staff_logout' %}" style="display:inline;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline" style="color:#fff;border-color:rgba(255,255,255,0.4);width:100%;text-align:center;">
+              Logout
+            </button>
+          </form>
+        </div>
+      </aside>
+    {% endif %}
+
+    <main class="main">
+      <!-- Page Header -->
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+        <div>
+          <h2 style="margin:0 0 4px 0; color:var(--t);">Portal Setup</h2>
+          <p style="color:var(--m); margin:0; font-size:14px;">
+            View AC offices and tehsils, and manage complaint categories.
+          </p>
+        </div>
+        <a href="{% url 'officers_management' %}" class="btn-portal-secondary btn-manage-officers">
+          <svg class="btn-icon-start" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+          <span>Manage Officers</span>
+          <svg class="btn-arrow" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </a>
+      </div>
+
+      {% if messages %}
+        {% for message in messages %}
+          <div class="note" style="margin-bottom:16px;">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+
+      <!-- Exactly Three Tabs in Specified Order -->
+      <div class="settings-nav" role="tablist" aria-label="Portal Setup Sections">
+        <button type="button" class="settings-tab-btn{% if active_tab == 'ac' %} is-active{% endif %}" id="tab-ac-btn" data-target="panel-ac" role="tab" aria-selected="{% if active_tab == 'ac' %}true{% else %}false{% endif %}" aria-controls="panel-ac">
+          AC Offices <span class="tab-count">{{ total_acs }}</span>
+        </button>
+        <button type="button" class="settings-tab-btn{% if active_tab == 'tehsil' %} is-active{% endif %}" id="tab-tehsil-btn" data-target="panel-tehsil" role="tab" aria-selected="{% if active_tab == 'tehsil' %}true{% else %}false{% endif %}" aria-controls="panel-tehsil">
+          Tehsils <span class="tab-count">{{ total_tehsils }}</span>
+        </button>
+        <button type="button" class="settings-tab-btn{% if active_tab == 'categories' %} is-active{% endif %}" id="tab-categories-btn" data-target="panel-categories" role="tab" aria-selected="{% if active_tab == 'categories' %}true{% else %}false{% endif %}" aria-controls="panel-categories">
+          Complaint Categories <span class="tab-count">{{ total_categories }}</span>
+        </button>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- TAB 1: AC OFFICES                                         -->
+      <!-- ========================================================= -->
+      <section id="panel-ac" class="settings-panel{% if active_tab == 'ac' %} is-active{% endif %}" role="tabpanel" aria-labelledby="tab-ac-btn">
+        <div class="card" style="margin-bottom:24px;">
+          <div class="section-head-bar">
+            <div>
+              <h3 style="margin:0 0 4px 0;">Assistant Commissioner Offices</h3>
+              <p style="color:var(--m); font-size:13.5px; margin:0;">
+                Subdivisional offices supervising administrative areas across District Mirpur.
+              </p>
+            </div>
+          </div>
+
+          {% if discrepancies %}
+            <div class="discrepancy-card" role="alert">
+              <h4>Administrative Structure Notice</h4>
+              <p style="margin:0; font-size:13px;">
+                The configured database entries differ from the standard district structure. Existing records remain preserved:
+              </p>
+              <ul>
+                {% for disc in discrepancies %}
+                  <li>{{ disc }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+          {% endif %}
+
+          <div class="portal-table-wrap">
+            <table class="portal-table">
+              <thead>
+                <tr>
+                  <th style="width:24%;">AC Office</th>
+                  <th style="width:32%;">Tehsils Covered</th>
+                  <th class="th-count">Total Complaints</th>
+                  <th class="th-status">Status</th>
+                  <th class="th-officers">Officers</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for ac_item in acs %}
+                  <tr>
+                    <td><strong>AC {{ ac_item.name }}</strong></td>
+                    <td>{{ ac_item.tehsils_display }}</td>
+                    <td class="td-count">
+                      {% if ac_item.num_complaints > 0 %}
+                        <button type="button" class="btn-impact-count view-impact-btn"
+                          data-type="ac"
+                          data-id="{{ ac_item.id }}"
+                          data-name="AC {{ ac_item.name }}"
+                          aria-label="View {{ ac_item.num_complaints }} complaints for AC {{ ac_item.name }}">
+                          {{ ac_item.num_complaints }}
+                        </button>
+                      {% else %}
+                        <span class="count-zero">0</span>
+                      {% endif %}
+                    </td>
+                    <td class="td-status">
+                      {% if ac_item.is_active %}
+                        <span class="badge badge-active">Active</span>
+                      {% else %}
+                        <span class="badge badge-inactive">Inactive</span>
+                      {% endif %}
+                    </td>
+                    <td class="td-officers">
+                      <a href="{% url 'officers_management' %}?role=AC&amp;jurisdiction={{ ac_item.name|urlencode }}" class="btn-portal-secondary btn-view-officers" aria-label="View Officers for AC {{ ac_item.name }}">
+                        <svg class="btn-icon-start" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                        <span>View Officers</span>
+                        <svg class="btn-arrow" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                      </a>
+                    </td>
+                  </tr>
+                {% empty %}
+                  <tr>
+                    <td colspan="5" style="text-align:center; padding:24px; color:var(--m);">
+                      No Assistant Commissioner offices configured.
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- TAB 2: TEHSILS                                            -->
+      <!-- ========================================================= -->
+      <section id="panel-tehsil" class="settings-panel{% if active_tab == 'tehsil' %} is-active{% endif %}" role="tabpanel" aria-labelledby="tab-tehsil-btn">
+        <div class="card" style="margin-bottom:24px;">
+          <div class="section-head-bar">
+            <div>
+              <h3 style="margin:0 0 4px 0;">Tehsil Jurisdictions</h3>
+              <p style="color:var(--m); font-size:13.5px; margin:0;">
+                Tehsils grouped consistently under supervising Assistant Commissioner offices.
+              </p>
+            </div>
+          </div>
+
+          <div class="portal-table-wrap">
+            <table class="portal-table">
+              <thead>
+                <tr>
+                  <th style="width:24%;">Tehsil</th>
+                  <th style="width:32%;">Responsible AC Office</th>
+                  <th class="th-count">Total Complaints</th>
+                  <th class="th-status">Status</th>
+                  <th class="th-officers">Officers</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for t in tehsils %}
+                  <tr>
+                    <td><strong>{{ t.name }}</strong></td>
+                    <td>AC {{ t.ac.name }}</td>
+                    <td class="td-count">
+                      {% if t.num_complaints > 0 %}
+                        <button type="button" class="btn-impact-count view-impact-btn"
+                          data-type="tehsil"
+                          data-id="{{ t.id }}"
+                          data-name="Tehsil {{ t.name }}"
+                          aria-label="View {{ t.num_complaints }} complaints for Tehsil {{ t.name }}">
+                          {{ t.num_complaints }}
+                        </button>
+                      {% else %}
+                        <span class="count-zero">0</span>
+                      {% endif %}
+                    </td>
+                    <td class="td-status">
+                      {% if t.is_active %}
+                        <span class="badge badge-active">Active</span>
+                      {% else %}
+                        <span class="badge badge-inactive">Inactive</span>
+                      {% endif %}
+                    </td>
+                    <td class="td-officers">
+                      <a href="{% url 'officers_management' %}?role=TEHSILDAR&amp;jurisdiction={{ t.name|urlencode }}" class="btn-portal-secondary btn-view-officers" aria-label="View Officers for Tehsil {{ t.name }}">
+                        <svg class="btn-icon-start" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                        <span>View Officers</span>
+                        <svg class="btn-arrow" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                      </a>
+                    </td>
+                  </tr>
+                {% empty %}
+                  <tr>
+                    <td colspan="5" style="text-align:center; padding:24px; color:var(--m);">
+                      No Tehsils configured.
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- TAB 3: COMPLAINT CATEGORIES                               -->
+      <!-- ========================================================= -->
+      <section id="panel-categories" class="settings-panel{% if active_tab == 'categories' %} is-active{% endif %}" role="tabpanel" aria-labelledby="tab-categories-btn">
+        <div class="card" style="margin-bottom:24px;">
+          <div class="section-head-bar">
+            <div>
+              <h3 style="margin:0 0 4px 0;">Complaint Categories</h3>
+              <p style="color:var(--m); font-size:13.5px; margin:0;">
+                Active categories appear in new complaint forms. Inactive categories remain attached to existing complaints.
+              </p>
+            </div>
+            <button type="button" class="btn-portal-primary btn-add-category" id="openAddCategoryBtn">
+              <svg class="btn-icon-start" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+              <span>+ Add Complaint Category</span>
+            </button>
+          </div>
+
+          <div class="portal-table-wrap">
+            <table class="portal-table">
+              <thead>
+                <tr>
+                  <th style="width:46%;">Category Name</th>
+                  <th class="th-count">Complaints</th>
+                  <th class="th-status">Status</th>
+                  <th class="th-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for cat in categories %}
+                  <tr>
+                    <td>
+                      <strong>{{ cat.name }}</strong>
+                      {% if cat.is_other %}
+                        <span class="badge badge-fallback" style="margin-left:6px; font-size:10.5px;">Standard Fallback</span>
+                      {% endif %}
+                    </td>
+                    <td class="td-count">
+                      {% if cat.num_complaints > 0 %}
+                        <button type="button" class="btn-impact-count view-impact-btn"
+                          data-type="category"
+                          data-id="{{ cat.id }}"
+                          data-name="{{ cat.name }}"
+                          aria-label="View {{ cat.num_complaints }} complaints for {{ cat.name }}">
+                          {{ cat.num_complaints }}
+                        </button>
+                      {% else %}
+                        <span class="count-zero">0</span>
+                      {% endif %}
+                    </td>
+                    <td class="td-status">
+                      {% if cat.is_active %}
+                        <span class="badge badge-active">Active</span>
+                      {% else %}
+                        <span class="badge badge-inactive">Inactive</span>
+                      {% endif %}
+                    </td>
+                    <td class="td-actions">
+                      <div class="actions-dropdown">
+                        <button type="button" class="actions-toggle-btn" aria-haspopup="true" aria-expanded="false" aria-label="Actions for {{ cat.name }}">
+                          <span>Actions</span>
+                          <svg class="actions-chevron" width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                          </svg>
+                        </button>
+                        <div class="actions-menu" role="menu">
+                          <button type="button" class="actions-menu-item edit-cat-btn"
+                            data-id="{{ cat.id }}"
+                            data-name="{{ cat.name }}"
+                            data-active="{{ cat.is_active|yesno:'true,false' }}"
+                            data-is-other="{{ cat.is_other|yesno:'true,false' }}"
+                            role="menuitem">
+                            <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                            Edit Category
+                          </button>
+                          <form method="POST" action="{% url 'admin_locations' %}" style="margin:0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="toggle_category">
+                            <input type="hidden" name="category_id" value="{{ cat.id }}">
+                            {% if cat.is_active %}
+                              <button type="submit" class="actions-menu-item text-warn" role="menuitem">
+                                <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                                Deactivate
+                              </button>
+                            {% else %}
+                              <button type="submit" class="actions-menu-item text-success" role="menuitem">
+                                <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                Activate
+                              </button>
+                            {% endif %}
+                          </form>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                {% empty %}
+                  <tr>
+                    <td colspan="4" style="text-align:center; padding:24px; color:var(--m);">
+                      No complaint categories configured. Click "+ Add Complaint Category" to create one.
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: ADD COMPLAINT CATEGORY                             -->
+  <!-- ========================================================= -->
+  <div class="modal-backdrop" id="addCategoryModal" role="dialog" aria-modal="true" aria-labelledby="addCatModalTitle">
+    <div class="compact-modal">
+      <button type="button" class="modal-close" id="closeAddCatModal" aria-label="Close dialog">&times;</button>
+      <h3 id="addCatModalTitle" style="color:var(--g8); margin:0 0 8px 0; font-size:16px;">Add Complaint Category</h3>
+      <p style="color:var(--m); font-size:13px; margin:0 0 16px 0;">
+        Create a new category for citizens to select when filing complaints.
+      </p>
+
+      <form method="POST" action="{% url 'admin_locations' %}" id="addCategoryForm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_category">
+
+        <div class="field" style="margin-bottom:14px;">
+          <label style="display:block; font-weight:600; font-size:13px; margin-bottom:4px;">
+            Category Name <span style="color:var(--bad);">*</span>
+          </label>
+          <input type="text" name="name" id="addCategoryName" class="auth-input" placeholder="e.g. Roads and Infrastructure" required maxlength="100">
+        </div>
+
+        <div class="field" style="display:flex; align-items:center; gap:8px; margin-bottom:18px;">
+          <input type="checkbox" name="is_active" id="addCategoryActive" checked style="width:auto; margin:0;">
+          <label for="addCategoryActive" style="margin:0; font-size:13px; cursor:pointer;">
+            Active
+          </label>
+        </div>
+
+        <div class="modal-form-actions">
+          <button type="button" class="btn-portal-cancel" id="cancelAddCatModal">Cancel</button>
+          <button type="submit" class="btn-portal-primary">Save Category</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: EDIT COMPLAINT CATEGORY                            -->
+  <!-- ========================================================= -->
+  <div class="modal-backdrop" id="editCategoryModal" role="dialog" aria-modal="true" aria-labelledby="editCatModalTitle">
+    <div class="compact-modal">
+      <button type="button" class="modal-close" id="closeEditCatModal" aria-label="Close dialog">&times;</button>
+      <h3 id="editCatModalTitle" style="color:var(--g8); margin:0 0 8px 0; font-size:16px;">Edit Complaint Category</h3>
+      <p style="color:var(--m); font-size:13px; margin:0 0 16px 0;">
+        Update the category name or active status.
+      </p>
+
+      <form method="POST" action="{% url 'admin_locations' %}" id="editCategoryForm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="edit_category">
+        <input type="hidden" name="category_id" id="editCategoryId">
+
+        <div class="field" style="margin-bottom:14px;">
+          <label style="display:block; font-weight:600; font-size:13px; margin-bottom:4px;">
+            Category Name <span style="color:var(--bad);">*</span>
+          </label>
+          <input type="text" name="name" id="editCategoryName" class="auth-input" required maxlength="100">
+          <small id="editFallbackNote" style="display:none; color:var(--m); font-size:12px; margin-top:4px;">
+            The standard fallback category 'Other' cannot be renamed.
+          </small>
+        </div>
+
+        <div class="field" style="display:flex; align-items:center; gap:8px; margin-bottom:18px;">
+          <input type="checkbox" name="is_active" id="editCategoryActive" style="width:auto; margin:0;">
+          <label for="editCategoryActive" style="margin:0; font-size:13px; cursor:pointer;">
+            Active
+          </label>
+        </div>
+
+        <div class="modal-form-actions">
+          <button type="button" class="btn-portal-cancel" id="cancelEditCatModal">Cancel</button>
+          <button type="submit" class="btn-portal-primary">Save Category</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: AFFECTED COMPLAINTS IMPACT VIEW                     -->
+  <!-- ========================================================= -->
+  <div class="modal-backdrop" id="impactModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="impactTitle">
+    <div class="impact-modal">
+      <button type="button" class="modal-close" id="impactModalClose" aria-label="Close dialog">&times;</button>
+      <h3 style="color:var(--g8); margin:0 0 8px 0; font-size:16px;" id="impactTitle">Associated Complaints</h3>
+      <p style="color:var(--m); font-size:13px; margin:0 0 14px 0;" id="impactSubTitle">
+        Complaints associated with this administrative entry:
+      </p>
+
+      <div class="portal-table-wrap" style="max-height:360px; overflow-y:auto;">
+        <table class="portal-table">
+          <thead>
+            <tr>
+              <th>Ref No.</th>
+              <th>Applicant</th>
+              <th>Subject</th>
+              <th>Status</th>
+              <th>Date</th>
+            </tr>
+          </thead>
+          <tbody id="impactTableBody">
+            <tr>
+              <td colspan="5" style="text-align:center; padding:20px; color:var(--m);">Loading...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:20px; text-align:right;">
+        <button type="button" class="btn-portal-cancel" id="impactCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="copy">&copy; 2026 Office of the Deputy Commissioner Mirpur. All rights reserved. &bull; Official Staff Portal</div>
+    </div>
+  </footer>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      // 1. Three Tab Switching & State Preservation
+      const tabs = document.querySelectorAll(".settings-tab-btn");
+      const panels = document.querySelectorAll(".settings-panel");
+
+      function activateTab(targetId) {
+        tabs.forEach(function (t) {
+          const isTarget = t.getAttribute("data-target") === targetId;
+          t.classList.toggle("is-active", isTarget);
+          t.setAttribute("aria-selected", isTarget ? "true" : "false");
+        });
+        panels.forEach(function (p) {
+          p.classList.toggle("is-active", p.id === targetId);
+        });
+
+        // Update URL query parameter without reloading
+        const tabParam = targetId.replace("panel-", "");
+        const url = new URL(window.location);
+        url.searchParams.set("tab", tabParam);
+        window.history.replaceState({}, "", url);
+      }
+
+      tabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          activateTab(tab.getAttribute("data-target"));
+        });
+      });
+
+      // Check URL search params for initial tab on load
+      const urlParams = new URLSearchParams(window.location.search);
+      const initialTabParam = urlParams.get("tab");
+      if (initialTabParam) {
+        const targetId = "panel-" + initialTabParam;
+        if (document.getElementById(targetId)) {
+          activateTab(targetId);
+        }
+      }
+
+      // 2. Add Category Modal
+      const addModal = document.getElementById("addCategoryModal");
+      const openAddBtn = document.getElementById("openAddCategoryBtn");
+      const closeAddBtn = document.getElementById("closeAddCatModal");
+      const cancelAddBtn = document.getElementById("cancelAddCatModal");
+      const addCatName = document.getElementById("addCategoryName");
+
+      function openAddModal() {
+        if (addModal) {
+          addModal.classList.add("is-active");
+          if (addCatName) setTimeout(function () { addCatName.focus(); }, 100);
+        }
+      }
+      function closeAddModal() {
+        if (addModal) addModal.classList.remove("is-active");
+      }
+
+      if (openAddBtn) openAddBtn.addEventListener("click", openAddModal);
+      if (closeAddBtn) closeAddBtn.addEventListener("click", closeAddModal);
+      if (cancelAddBtn) cancelAddBtn.addEventListener("click", closeAddModal);
+      if (addModal) {
+        addModal.addEventListener("click", function (e) {
+          if (e.target === addModal) closeAddModal();
+        });
+      }
+
+      // 3. Edit Category Modal
+      const editModal = document.getElementById("editCategoryModal");
+      const closeEditBtn = document.getElementById("closeEditCatModal");
+      const cancelEditBtn = document.getElementById("cancelEditCatModal");
+      const editCatId = document.getElementById("editCategoryId");
+      const editCatName = document.getElementById("editCategoryName");
+      const editCatActive = document.getElementById("editCategoryActive");
+      const editFallbackNote = document.getElementById("editFallbackNote");
+
+      function closeEditModal() {
+        if (editModal) editModal.classList.remove("is-active");
+      }
+
+      document.querySelectorAll(".edit-cat-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          closeAllDropdowns();
+          const id = btn.getAttribute("data-id");
+          const name = btn.getAttribute("data-name");
+          const active = btn.getAttribute("data-active") === "true";
+          const isOther = btn.getAttribute("data-is-other") === "true";
+
+          if (editCatId) editCatId.value = id;
+          if (editCatName) {
+            editCatName.value = name;
+            if (isOther) {
+              editCatName.setAttribute("readonly", "readonly");
+              if (editFallbackNote) editFallbackNote.style.display = "block";
+            } else {
+              editCatName.removeAttribute("readonly");
+              if (editFallbackNote) editFallbackNote.style.display = "none";
+            }
+          }
+          if (editCatActive) editCatActive.checked = active;
+
+          if (editModal) {
+            editModal.classList.add("is-active");
+            if (editCatName && !isOther) {
+              setTimeout(function () { editCatName.focus(); }, 100);
+            }
+          }
+        });
+      });
+
+      if (closeEditBtn) closeEditBtn.addEventListener("click", closeEditModal);
+      if (cancelEditBtn) cancelEditBtn.addEventListener("click", closeEditModal);
+      if (editModal) {
+        editModal.addEventListener("click", function (e) {
+          if (e.target === editModal) closeEditModal();
+        });
+      }
+
+      // 4. Compact Actions Dropdown Menus
+      function closeAllDropdowns() {
+        document.querySelectorAll(".actions-dropdown").forEach(function (d) {
+          d.classList.remove("is-open");
+          const btn = d.querySelector(".actions-toggle-btn");
+          if (btn) btn.setAttribute("aria-expanded", "false");
+        });
+      }
+
+      document.querySelectorAll(".actions-toggle-btn").forEach(function (btn) {
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          const dropdown = btn.closest(".actions-dropdown");
+          const isOpen = dropdown.classList.contains("is-open");
+          closeAllDropdowns();
+          if (!isOpen) {
+            dropdown.classList.add("is-open");
+            btn.setAttribute("aria-expanded", "true");
+          }
+        });
+      });
+
+      document.addEventListener("click", function () {
+        closeAllDropdowns();
+      });
+
+      // 5. Impact / Affected Complaints Modal
+      const impactBackdrop = document.getElementById("impactModalBackdrop");
+      const impactClose = document.getElementById("impactModalClose");
+      const impactCloseBtn = document.getElementById("impactCloseBtn");
+      const impactSubTitle = document.getElementById("impactSubTitle");
+      const impactTableBody = document.getElementById("impactTableBody");
+
+      function closeImpact() {
+        if (impactBackdrop) impactBackdrop.classList.remove("is-active");
+      }
+
+      if (impactClose) impactClose.addEventListener("click", closeImpact);
+      if (impactCloseBtn) impactCloseBtn.addEventListener("click", closeImpact);
+      if (impactBackdrop) {
+        impactBackdrop.addEventListener("click", function (e) {
+          if (e.target === impactBackdrop) closeImpact();
+        });
+      }
+
+      document.querySelectorAll(".view-impact-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const type = btn.getAttribute("data-type");
+          const id = btn.getAttribute("data-id");
+          const name = btn.getAttribute("data-name");
+
+          if (impactSubTitle) impactSubTitle.textContent = "Complaints associated with " + name + ":";
+          if (impactTableBody) {
+            impactTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--m);">Loading affected complaints...</td></tr>';
+          }
+          if (impactBackdrop) impactBackdrop.classList.add("is-active");
+
+          fetch("/dashboard/dc/settings/affected-complaints/?type=" + encodeURIComponent(type) + "&id=" + encodeURIComponent(id))
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+              if (!data.complaints || data.complaints.length === 0) {
+                impactTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--m);">No complaints are currently associated with this entry.</td></tr>';
+                return;
+              }
+              let html = "";
+              data.complaints.forEach(function (c) {
+                const detailUrl = c.id ? "/dashboard/dc/complaint/" + c.id + "/" : "#";
+                html += '<tr>' +
+                  '<td><a href="' + detailUrl + '" target="_blank" style="color:var(--g7); font-weight:600; text-decoration:underline;">' + c.ref + '</a></td>' +
+                  '<td>' + c.applicant + '<br><small style="color:var(--m);">' + c.cnic + '</small></td>' +
+                  '<td>' + c.subject + '</td>' +
+                  '<td><span class="badge badge-active">' + c.status + '</span></td>' +
+                  '<td><small>' + c.date + '</small></td>' +
+                  '</tr>';
+              });
+              impactTableBody.innerHTML = html;
+            })
+            .catch(function () {
+              impactTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--bad);">Failed to load affected complaints.</td></tr>';
+            });
+        });
+      });
+
+      // 6. Global Escape key handler
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") {
+          closeAddModal();
+          closeEditModal();
+          closeImpact();
+          closeAllDropdowns();
+        }
+      });
+    });
+  </script>
+</body>
+</html>

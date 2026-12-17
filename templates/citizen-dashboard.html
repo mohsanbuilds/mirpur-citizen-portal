@@ -1,0 +1,71 @@
+{% extends 'citizen/base.html' %}
+{% load static %}
+
+{% block title %}Citizen Dashboard | Mirpur Citizen Portal{% endblock %}
+
+{% block content %}
+  <div style="margin-bottom:20px;">
+    <h2 style="margin:0 0 4px 0; color:var(--g8);">Welcome, {{ request.user.full_name|default:user.full_name }}</h2>
+    <p style="color:var(--m); margin:0; font-size:14.5px;">District Mirpur &bull; Registered Citizen Account</p>
+  </div>
+
+  {% if messages %}
+    {% for message in messages %}
+      <div class="note" style="margin-bottom: 20px;">{{ message }}</div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="stats">
+    <div class="stat"><span>Total Complaints</span><b>{{ complaints_count|default:"0" }}</b></div>
+    <div class="stat"><span>In Progress</span><b>{{ in_progress_count|default:"0" }}</b></div>
+    <div class="stat"><span>Resolved</span><b>{{ resolved_count|default:"0" }}</b></div>
+    <div class="stat"><span>Pending Action</span><b>{{ pending_count|default:"0" }}</b></div>
+  </div>
+
+  <div class="toolbar" style="margin-bottom:14px;">
+    <h3 style="color:var(--g8); font-size:17px; margin:0;">Your Filed Complaints</h3>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Subject</th>
+          <th>Category</th>
+          <th>Status</th>
+          <th>Date Filed</th>
+          <th style="text-align:center;">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if complaints %}
+          {% for c in complaints %}
+            <tr>
+              <td>{{ c.subject }}</td>
+              <td>{{ c.get_category_display }}</td>
+              <td>
+                <span class="badge {{ c.plain_status_badge_class }}" style="{{ c.plain_status_badge_style }}">
+                  {{ c.plain_status }}
+                </span>
+              </td>
+              <td>{{ c.created_at|date:"d M Y" }}</td>
+              <td style="text-align:center; white-space:nowrap;">
+                <a href="{% url 'citizen_complaint_detail' complaint_id=c.id %}" class="btn btn-sm" style="display:inline-flex; align-items:center; gap:6px; white-space:nowrap; padding:6px 14px; font-weight:600; text-decoration:none;">
+                  <span>View Progress</span>
+                  <span aria-hidden="true">&rarr;</span>
+                </a>
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="5" style="text-align:center;padding:32px 16px;color:var(--m);">
+              <strong>No complaints filed yet.</strong><br>
+              <span style="font-size:13px;">When you lodge a complaint, its assigned officer and live status will appear here.</span>
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

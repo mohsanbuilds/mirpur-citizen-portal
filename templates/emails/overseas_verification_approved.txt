@@ -1,0 +1,21 @@
+Government of Azad Jammu & Kashmir
+Mirpur Citizen Portal — {{ notification_title }}
+
+Dear {{ applicant_name }},
+
+Your Overseas NICOP Verification application has been approved following manual document review by an authorized Super Administrator.
+
+Application Reference: {{ application_ref }}
+Current Status: {{ status_label }}
+
+Important Notice: This approval reflects manual portal document review of your submitted NICOP / Smart NICOP by a Super Administrator and does not constitute automated official NADRA database verification.
+
+View your Overseas Verification status at:
+{{ status_url }}
+
+Please do not reply to this email with identity documents.
+
+Regards,
+Mirpur Citizen Portal
+Office of the Deputy Commissioner, Mirpur
+

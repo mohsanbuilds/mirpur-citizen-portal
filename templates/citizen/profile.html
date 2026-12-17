@@ -1,0 +1,170 @@
+{% extends 'citizen/base.html' %}
+{% load static %}
+
+{% block title %}My Profile | Mirpur Citizen Portal{% endblock %}
+
+{% block content %}
+<div class="citizen-profile-container" style="max-width: 820px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:12px;">
+    <div>
+      <h2 style="margin:0 0 4px 0; color:var(--g8);">My Citizen Profile</h2>
+      <p style="color:var(--m); margin:0; font-size:14.5px;">Manage your official citizen information and contact details.</p>
+    </div>
+    <div>
+      <a href="{% url 'citizen_change_password' %}" class="btn btn-outline" style="display:inline-flex; align-items:center; gap:8px;">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0110 0v4"></path>
+        </svg>
+        <span>Change Password</span>
+      </a>
+    </div>
+  </div>
+
+  {% if messages %}
+    {% for message in messages %}
+      <div class="note {% if message.tags == 'success' %}note-success{% endif %}" style="margin-bottom: 22px;">
+        <strong>{{ message }}</strong>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="card" style="box-shadow: var(--sh); border: 1px solid var(--b); border-radius: var(--r); padding: 28px;">
+    <form method="POST" action="{% url 'citizen_profile' %}" novalidate>
+      {% csrf_token %}
+
+      <!-- Read-only CNIC Field -->
+      <fieldset style="border: 1px solid var(--b); border-radius: var(--r); padding: 18px 20px 14px; margin-bottom: 22px; background: var(--g0);">
+        <legend style="padding: 0 8px; color: var(--g8); font-weight: 700; font-size: 14.5px;">Official Citizen Identity</legend>
+        <div class="field" style="margin-bottom: 8px;">
+          <label style="display:flex; justify-content:space-between; align-items:center;">
+            <span>National Identity Card (CNIC)</span>
+            <span class="badge b-done" style="font-size:11.5px; padding:2px 8px;">NADRA Verified Record</span>
+          </label>
+          <div style="position:relative;">
+            <input
+              type="text"
+              value="{{ request.user.cnic }}"
+              readonly
+              disabled
+              style="background: #eef4f0; color: #2c4435; font-weight: 600; cursor: not-allowed; border-color: var(--b);"
+              aria-label="National Identity Card (Read Only)"
+            >
+          </div>
+          <small style="color: var(--m); font-size: 12.5px; display: block; margin-top: 6px;">
+            CNIC is permanently linked to your official citizen record and cannot be altered online. For corrections, please visit the DC Office Mirpur with your original NADRA smart card.
+          </small>
+        </div>
+      </fieldset>
+
+      <!-- Editable Contact Details -->
+      <fieldset style="border: 1px solid var(--b); border-radius: var(--r); padding: 18px 20px; margin-bottom: 22px;">
+        <legend style="padding: 0 8px; color: var(--g8); font-weight: 700; font-size: 14.5px;">Personal &amp; Contact Details</legend>
+        
+        <!-- Full Name -->
+        <div class="field" style="margin-bottom: 18px;">
+          <label for="id_full_name">
+            <span>Full Name</span>
+            <span style="color:var(--bad);" aria-hidden="true">*</span>
+          </label>
+          <input
+            type="text"
+            id="id_full_name"
+            name="full_name"
+            value="{{ form.full_name.value|default:'' }}"
+            class="{% if form.full_name.errors %}input-error{% endif %}"
+            required
+            autocomplete="name"
+          >
+          {% if form.full_name.errors %}
+            <small style="color:var(--bad); font-weight:600; display:block; margin-top:4px;">{{ form.full_name.errors.0 }}</small>
+          {% endif %}
+        </div>
+
+        <div class="form-row" style="margin-bottom: 18px;">
+          <!-- Phone Number -->
+          <div class="field">
+            <label for="id_phone">
+              <span>Mobile Phone Number</span>
+              <span style="color:var(--bad);" aria-hidden="true">*</span>
+            </label>
+            <input
+              type="tel"
+              id="id_phone"
+              name="phone"
+              value="{{ form.phone.value|default:'' }}"
+              class="{% if form.phone.errors %}input-error{% endif %}"
+              placeholder="03001234567"
+              required
+              autocomplete="tel"
+            >
+            <small style="color: var(--m); font-size: 12.5px; display: block; margin-top: 4px;">
+              Active Pakistani mobile number used for official complaint SMS updates.
+            </small>
+            {% if form.phone.errors %}
+              <small style="color:var(--bad); font-weight:600; display:block; margin-top:4px;">{{ form.phone.errors.0 }}</small>
+            {% endif %}
+          </div>
+
+          <!-- Email Address (Optional) -->
+          <div class="field">
+            <label for="id_email">
+              <span>Email Address</span>
+              <span style="color:var(--m); font-weight:400; font-size:12.5px;">(Optional)</span>
+            </label>
+            <input
+              type="email"
+              id="id_email"
+              name="email"
+              value="{{ form.email.value|default:'' }}"
+              class="{% if form.email.errors %}input-error{% endif %}"
+              placeholder="name@example.com"
+              autocomplete="email"
+            >
+            <small style="color: var(--m); font-size: 12.5px; display: block; margin-top: 4px;">
+              Optional electronic address for correspondence.
+            </small>
+            {% if form.email.errors %}
+              <small style="color:var(--bad); font-weight:600; display:block; margin-top:4px;">{{ form.email.errors.0 }}</small>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Current Password for Security Confirmation -->
+        <div class="field" style="margin-top: 10px; padding-top: 14px; border-top: 1px dashed var(--b);">
+          <label for="id_current_password">
+            <span>Current Password</span>
+            <span style="color:var(--m); font-weight:400; font-size:12.5px;">(Required only if changing mobile number or email)</span>
+          </label>
+          <div style="position:relative;">
+            <input
+              type="password"
+              id="id_current_password"
+              name="current_password"
+              class="{% if form.current_password.errors %}input-error{% endif %}"
+              placeholder="Enter current password to authorize contact changes"
+              autocomplete="current-password"
+            >
+          </div>
+          {% if form.current_password.errors %}
+            <small style="color:var(--bad); font-weight:600; display:block; margin-top:4px;">{{ form.current_password.errors.0 }}</small>
+          {% else %}
+            <small style="color: var(--m); font-size: 12.5px; display: block; margin-top: 4px;">
+              To protect your account against unauthorized contact alterations, please provide your current password when editing your phone number or email address.
+            </small>
+          {% endif %}
+        </div>
+      </fieldset>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
+        <button type="submit" class="btn btn-primary" style="min-width: 160px;">
+          Save Changes
+        </button>
+        <a href="{% url 'citizen_dashboard' %}" class="btn btn-outline" style="border:none; color:var(--m);">
+          Cancel
+        </a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

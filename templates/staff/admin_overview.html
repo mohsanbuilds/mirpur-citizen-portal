@@ -1,0 +1,819 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Administrative Overview | Super Admin | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+  <style>
+    .admin-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+    .admin-header h2 {
+      margin: 0;
+      color: var(--t);
+      font-size: 1.45rem;
+    }
+    .admin-subtitle {
+      color: var(--m);
+      font-size: 13px;
+      margin: 4px 0 0;
+    }
+    .admin-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .sync-status {
+      font-size: 11.5px;
+      color: var(--m);
+      background: #f8fafc;
+      border: 1px solid var(--b);
+      border-radius: 999px;
+      padding: 5px 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .sync-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--g6, #16a34a);
+      display: inline-block;
+    }
+
+    .overview-row-heading {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--g7);
+      margin: 0 0 10px;
+    }
+
+    .stat-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 26px;
+      align-items: stretch;
+    }
+    @media (max-width: 1024px) {
+      .stat-grid-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 560px) {
+      .stat-grid-4 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .stat-card {
+      background: var(--w);
+      border: 1px solid #d7e6dc;
+      border-top: 3px solid var(--g7);
+      border-radius: var(--r);
+      padding: 18px 20px;
+      box-shadow: var(--sh);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 132px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .stat-card.accent-active {
+      border-top-color: #15803d;
+    }
+    .stat-card.accent-deactivated {
+      border-top-color: #475569;
+    }
+    .stat-card.accent-archived {
+      border-top-color: #b45309;
+    }
+    .stat-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .stat-card .lbl {
+      font-size: 13px;
+      color: #334155;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    .stat-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: #ecfdf5;
+      border: 1px solid #bbf7d0;
+      color: var(--g7);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .stat-icon.icon-slate {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+      color: #334155;
+    }
+    .stat-icon.icon-amber {
+      background: #fffbeb;
+      border-color: #fde68a;
+      color: #92400e;
+    }
+    .stat-card .num {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--g7);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+    .stat-card .num.num-slate {
+      color: #334155;
+    }
+    .stat-card .num.num-amber {
+      color: #92400e;
+    }
+    .stat-denom {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: #64748b;
+    }
+    .stat-meta {
+      font-size: 11.5px;
+      color: var(--m);
+      margin-top: 6px;
+      line-height: 1.35;
+    }
+
+    .section-card {
+      background: var(--w);
+      border: 1px solid #d7e6dc;
+      border-radius: var(--r);
+      padding: 20px;
+      margin-bottom: 26px;
+      box-shadow: var(--sh);
+    }
+    .section-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .section-card-head h3 {
+      margin: 0;
+      font-size: 1.05rem;
+      color: var(--t);
+    }
+    .section-card-sub {
+      font-size: 12px;
+      color: var(--m);
+    }
+
+    .role-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .role-table th {
+      background: #f8fafc;
+      color: #334155;
+      font-weight: 600;
+      font-size: 12px;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--b);
+      text-align: left;
+    }
+    .role-table td {
+      padding: 11px 14px;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 13.5px;
+      color: var(--t);
+    }
+    .role-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    .role-total-val {
+      font-weight: 700;
+      color: var(--t);
+    }
+    .count-pill {
+      display: inline-block;
+      min-width: 30px;
+      text-align: center;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pill-active {
+      background: #dcfce7;
+      color: #166534;
+      border: 1px solid #bbf7d0;
+    }
+    .pill-deactivated {
+      background: #f1f5f9;
+      color: #334155;
+      border: 1px solid #cbd5e1;
+    }
+    .pill-archived {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+    }
+    .pill-zero {
+      background: #f8fafc;
+      color: #64748b;
+      border: 1px solid #e2e8f0;
+    }
+
+    .activity-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .activity-table th {
+      background: #f8fafc;
+      color: #334155;
+      font-weight: 600;
+      font-size: 12px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--b);
+      text-align: left;
+    }
+    .activity-table td {
+      padding: 11px 14px;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: middle;
+    }
+    .activity-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    .event-badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .ev-ACCOUNT_CREATED { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+    .ev-ROLE_CHANGED { background: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe; }
+    .ev-JURISDICTION_CHANGED { background: #ede9fe; color: #5b21b6; border: 1px solid #ddd6fe; }
+    .ev-DEACTIVATED { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+    .ev-REACTIVATED { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
+    .ev-ARCHIVED { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .ev-RESTORED { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
+    .ev-ACCOUNT_DELETED { background: #7f1d1d; color: #ffffff; border: 1px solid #991b1b; }
+    .ev-PASSWORD_RESET { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .ev-EMAIL_CHANGED { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+    .ev-PROFILE_UPDATED { background: #f3f4f6; color: #374151; border: 1px solid #e5e7eb; }
+
+    .officer-cell-name {
+      font-weight: 600;
+      color: var(--t);
+    }
+    .state-chip {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      vertical-align: middle;
+    }
+    .state-deleted {
+      background: #fee2e2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+    }
+    .state-archived {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+    }
+    .cnic-code {
+      font-family: monospace;
+      font-size: 12px;
+      color: #334155;
+      background: #f8fafc;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid #e2e8f0;
+    }
+    .timestamp-cell {
+      font-size: 12.5px;
+      color: #475569;
+      white-space: nowrap;
+    }
+    .history-link {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--g7);
+      text-decoration: none;
+    }
+    .history-link:hover {
+      text-decoration: underline;
+    }
+    .empty-activity {
+      color: var(--m);
+      font-size: 13px;
+      text-align: center;
+      padding: 22px 0;
+      margin: 0;
+    }
+    .note-msg { margin-bottom: 20px; border-left-color: var(--g7); }
+    .note-msg.is-error { border-left-color: var(--bad); }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="container">
+      <div class="brand">
+        <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&K Logo">
+        <div>
+          <h1>Mirpur Citizen Portal</h1>
+          <p>Office of the Deputy Commissioner, Mirpur</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash">
+    {% include "staff/includes/admin_sidebar.html" %}
+
+    <main class="main">
+      <div class="admin-header">
+        <div>
+          <h2>Administrative Overview</h2>
+          <p class="admin-subtitle">Live summary of staff accounts, configured administrative units, and account activity.</p>
+        </div>
+        <div class="admin-header-actions">
+          <span class="sync-status" id="overview-sync-pill" title="Refreshes automatically every 60 seconds">
+            <span class="sync-dot" aria-hidden="true"></span>
+            <span id="overview-sync-text">Updated {{ generated_at_pkt }}</span>
+          </span>
+          <a href="{% url 'officers_management' %}" class="btn" style="font-size:13px;">+ Create Officer</a>
+        </div>
+      </div>
+
+      {% if messages %}
+        {% for message in messages %}
+          <div class="note note-msg{% if message.tags == 'error' %} is-error{% endif %}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+
+      <!-- Row 1: Staff Account Summary Cards -->
+      <div class="overview-row-heading">Staff Account Summary</div>
+      <div class="stat-grid-4" id="staff-summary-cards">
+        <div class="stat-card">
+          <div class="stat-card-top">
+            <div class="lbl">Total Staff Accounts</div>
+            <span class="stat-icon" aria-hidden="true">
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            </span>
+          </div>
+          <div>
+            <div class="num" id="stat-total-staff">{{ total_staff_accounts }}</div>
+            <div class="stat-meta">DC, AC, Tehsildar &amp; Super Admin</div>
+          </div>
+        </div>
+
+        <div class="stat-card accent-active">
+          <div class="stat-card-top">
+            <div class="lbl">Active Accounts</div>
+            <span class="stat-icon" aria-hidden="true">
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            </span>
+          </div>
+          <div>
+            <div class="num" id="stat-active-accounts">{{ active_accounts }}</div>
+            <div class="stat-meta">Enabled, non-archived accounts</div>
+          </div>
+        </div>
+
+        <div class="stat-card accent-deactivated">
+          <div class="stat-card-top">
+            <div class="lbl">Deactivated Accounts</div>
+            <span class="stat-icon icon-slate" aria-hidden="true">
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+            </span>
+          </div>
+          <div>
+            <div class="num num-slate" id="stat-deactivated-accounts">{{ deactivated_accounts }}</div>
+            <div class="stat-meta">Disabled, non-archived accounts</div>
+          </div>
+        </div>
+
+        <div class="stat-card accent-archived">
+          <div class="stat-card-top">
+            <div class="lbl">Archived Accounts</div>
+            <span class="stat-icon icon-amber" aria-hidden="true">
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+            </span>
+          </div>
+          <div>
+            <div class="num num-amber" id="stat-archived-accounts">{{ archived_accounts }}</div>
+            <div class="stat-meta">Transferred or retired records</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Staff Accounts by Role -->
+      <div class="section-card">
+        <div class="section-card-head">
+          <h3>Staff Accounts by Role</h3>
+          <span class="section-card-sub">Total = Active + Deactivated + Archived</span>
+        </div>
+        <div class="table-wrap">
+          <table class="role-table" id="staff-role-table">
+            <thead>
+              <tr>
+                <th>Role</th>
+                <th>Total</th>
+                <th>Active</th>
+                <th>Deactivated</th>
+                <th>Archived</th>
+              </tr>
+            </thead>
+            <tbody id="staff-role-tbody">
+              {% for rs in role_summary %}
+              <tr data-role="{{ rs.role }}">
+                <td><strong>{{ rs.label }}</strong></td>
+                <td class="role-total-val" data-col="total">{{ rs.total }}</td>
+                <td>
+                  <span class="count-pill {% if rs.active > 0 %}pill-active{% else %}pill-zero{% endif %}" data-col="active">{{ rs.active }}</span>
+                </td>
+                <td>
+                  <span class="count-pill {% if rs.deactivated > 0 %}pill-deactivated{% else %}pill-zero{% endif %}" data-col="deactivated">{{ rs.deactivated }}</span>
+                </td>
+                <td>
+                  <span class="count-pill {% if rs.archived > 0 %}pill-archived{% else %}pill-zero{% endif %}" data-col="archived">{{ rs.archived }}</span>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Row 2: Administrative Configuration Summary Cards -->
+      <div class="overview-row-heading">Administrative Configuration</div>
+      <div class="stat-grid-4" id="config-summary-cards">
+        <div class="stat-card">
+          <div class="stat-card-top">
+            <div class="lbl">Active AC Offices</div>
+            <span class="stat-icon" aria-hidden="true">
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+            </span>
+          </div>
+          <div>
+            <div class="num">
+              <span id="stat-active-acs">{{ active_acs }}</span><span class="stat-denom"> / <span id="stat-total-acs">{{ total_acs }}</span></span>
+            </div>
+            <div class="stat-meta">Active / total configured offices</div>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-card-top">
+            <div class="lbl">Active Tehsils</div>
+            <span class="stat-icon" aria-hidden="true">
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            </span>
+          </div>
+          <div>
+            <div class="num">
+              <span id="stat-active-tehsils">{{ active_tehsils }}</span><span class="stat-denom"> / <span id="stat-total-tehsils">{{ total_tehsils }}</span></span>
+            </div>
+            <div class="stat-meta">Active / total configured tehsils</div>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-card-top">
+            <div class="lbl">Complaint Categories</div>
+            <span class="stat-icon" aria-hidden="true">
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>
+            </span>
+          </div>
+          <div>
+            <div class="num" id="stat-available-categories">{{ available_categories }}</div>
+            <div class="stat-meta">Available to citizens</div>
+          </div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-card-top">
+            <div class="lbl">Departments</div>
+            <span class="stat-icon" aria-hidden="true">
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z"/></svg>
+            </span>
+          </div>
+          <div>
+            <div class="num" id="stat-available-departments">{{ available_departments }}</div>
+            <div class="stat-meta">Currently available departments</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Account Activity -->
+      <div class="section-card">
+        <div class="section-card-head">
+          <h3>Recent Account Activity</h3>
+          <a href="{% url 'admin_audit' %}" class="history-link">View full history &rarr;</a>
+        </div>
+        <div id="recent-activity-container">
+          {% if recent_audit %}
+          <div class="table-wrap">
+            <table class="activity-table" id="recent-activity-table">
+              <thead>
+                <tr>
+                  <th>Event</th>
+                  <th>Officer</th>
+                  <th>CNIC</th>
+                  <th>Performed By</th>
+                  <th>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody id="recent-activity-tbody">
+                {% for log in recent_audit %}
+                <tr>
+                  <td><span class="event-badge ev-{{ log.event }}">{{ log.get_event_display }}</span></td>
+                  <td>
+                    <span class="officer-cell-name">
+                      {% if log.subject_name_snapshot %}{{ log.subject_name_snapshot }}{% elif log.subject %}{{ log.subject.full_name }}{% else %}Unknown Officer{% endif %}
+                    </span>
+                    {% if not log.subject %}
+                      <span class="state-chip state-deleted">Deleted</span>
+                    {% elif log.subject.is_archived %}
+                      <span class="state-chip state-archived">Archived</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if log.subject_cnic_snapshot %}
+                      <code class="cnic-code">{{ log.subject_cnic_snapshot }}</code>
+                    {% elif log.subject and log.subject.cnic %}
+                      <code class="cnic-code">{{ log.subject.cnic }}</code>
+                    {% else %}
+                      &mdash;
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if log.performed_by_name_snapshot %}{{ log.performed_by_name_snapshot }}{% elif log.performed_by %}{{ log.performed_by.full_name }}{% else %}System{% endif %}
+                  </td>
+                  <td class="timestamp-cell">
+                    <time datetime="{{ log.timestamp|date:'c' }}">{{ log.timestamp|date:"d M Y, h:i A" }} PKT</time>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <p class="empty-activity" id="recent-activity-empty">No administrative events recorded yet.</p>
+          {% endif %}
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="copy">&copy; 2026 Office of the Deputy Commissioner Mirpur. All rights reserved. &bull; Super Admin Portal</div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var statsEndpoint = "{% url 'portal_admin_overview_stats_api' %}";
+      var REFRESH_INTERVAL_MS = 60000;
+      var lastSuccessAt = Date.now();
+
+      function isValidCount(v) {
+        return typeof v === "number" && Number.isInteger(v) && v >= 0;
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function formatPktTimestamp(isoString, fallbackPkt) {
+        if (!isoString) {
+          return fallbackPkt || "";
+        }
+        try {
+          var dt = new Date(isoString);
+          if (isNaN(dt.getTime())) {
+            return fallbackPkt || "";
+          }
+          var parts = new Intl.DateTimeFormat("en-US", {
+            timeZone: "Asia/Karachi",
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: true
+          }).formatToParts(dt);
+          var map = {};
+          for (var i = 0; i < parts.length; i++) {
+            map[parts[i].type] = parts[i].value;
+          }
+          if (map.day && map.month && map.year && map.hour && map.minute && map.dayPeriod) {
+            return map.day + " " + map.month + " " + map.year + ", " + map.hour + ":" + map.minute + " " + map.dayPeriod.toUpperCase() + " PKT";
+          }
+        } catch (err) {
+          return fallbackPkt || "";
+        }
+        return fallbackPkt || "";
+      }
+
+      function setTextIfPresent(id, value) {
+        var el = document.getElementById(id);
+        if (el) {
+          el.textContent = String(value);
+        }
+      }
+
+      function applyPillClass(el, value, activeClass) {
+        if (!el) return;
+        el.textContent = String(value);
+        el.className = "count-pill " + (value > 0 ? activeClass : "pill-zero");
+      }
+
+      function renderRecentActivity(items) {
+        var container = document.getElementById("recent-activity-container");
+        if (!container || !Array.isArray(items)) return;
+
+        if (items.length === 0) {
+          container.innerHTML = '<p class="empty-activity" id="recent-activity-empty">No administrative events recorded yet.</p>';
+          return;
+        }
+
+        var rowsHtml = "";
+        for (var i = 0; i < items.length; i++) {
+          var item = items[i] || {};
+          var stateBadge = "";
+          if (item.subject_state === "deleted") {
+            stateBadge = ' <span class="state-chip state-deleted">Deleted</span>';
+          } else if (item.subject_state === "archived") {
+            stateBadge = ' <span class="state-chip state-archived">Archived</span>';
+          }
+          var cnicCell = item.subject_cnic
+            ? '<code class="cnic-code">' + escapeHtml(item.subject_cnic) + "</code>"
+            : "&mdash;";
+          var pktLabel = formatPktTimestamp(item.timestamp_iso, item.timestamp_pkt);
+
+          rowsHtml +=
+            "<tr>" +
+              '<td><span class="event-badge ev-' + escapeHtml(item.event) + '">' + escapeHtml(item.event_label) + "</span></td>" +
+              '<td><span class="officer-cell-name">' + escapeHtml(item.subject_name || "Unknown Officer") + "</span>" + stateBadge + "</td>" +
+              "<td>" + cnicCell + "</td>" +
+              "<td>" + escapeHtml(item.performed_by_name || "System") + "</td>" +
+              '<td class="timestamp-cell"><time datetime="' + escapeHtml(item.timestamp_iso || "") + '">' + escapeHtml(pktLabel) + "</time></td>" +
+            "</tr>";
+        }
+
+        container.innerHTML =
+          '<div class="table-wrap">' +
+            '<table class="activity-table" id="recent-activity-table">' +
+              "<thead><tr><th>Event</th><th>Officer</th><th>CNIC</th><th>Performed By</th><th>Timestamp</th></tr></thead>" +
+              '<tbody id="recent-activity-tbody">' + rowsHtml + "</tbody>" +
+            "</table>" +
+          "</div>";
+      }
+
+      function refreshOverviewStats() {
+        fetch(statsEndpoint, {
+          method: "GET",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: {
+            "Accept": "application/json",
+            "X-Requested-With": "XMLHttpRequest"
+          }
+        })
+          .then(function (res) {
+            if (!res || res.redirected || !res.ok) {
+              return null;
+            }
+            var ct = res.headers.get("content-type") || "";
+            if (ct.indexOf("application/json") === -1) {
+              return null;
+            }
+            return res.json();
+          })
+          .then(function (data) {
+            if (!data || data.ok !== true) {
+              return;
+            }
+            if (
+              !isValidCount(data.total_staff_accounts) ||
+              !isValidCount(data.active_accounts) ||
+              !isValidCount(data.deactivated_accounts) ||
+              !isValidCount(data.archived_accounts) ||
+              !isValidCount(data.active_acs) ||
+              !isValidCount(data.total_acs) ||
+              !isValidCount(data.active_tehsils) ||
+              !isValidCount(data.total_tehsils) ||
+              !isValidCount(data.available_categories) ||
+              !isValidCount(data.available_departments) ||
+              !Array.isArray(data.role_summary) ||
+              data.role_summary.length !== 4
+            ) {
+              return;
+            }
+
+            for (var r = 0; r < data.role_summary.length; r++) {
+              var rsCheck = data.role_summary[r];
+              if (
+                !rsCheck ||
+                !isValidCount(rsCheck.total) ||
+                !isValidCount(rsCheck.active) ||
+                !isValidCount(rsCheck.deactivated) ||
+                !isValidCount(rsCheck.archived)
+              ) {
+                return;
+              }
+            }
+
+            setTextIfPresent("stat-total-staff", data.total_staff_accounts);
+            setTextIfPresent("stat-active-accounts", data.active_accounts);
+            setTextIfPresent("stat-deactivated-accounts", data.deactivated_accounts);
+            setTextIfPresent("stat-archived-accounts", data.archived_accounts);
+
+            setTextIfPresent("stat-active-acs", data.active_acs);
+            setTextIfPresent("stat-total-acs", data.total_acs);
+            setTextIfPresent("stat-active-tehsils", data.active_tehsils);
+            setTextIfPresent("stat-total-tehsils", data.total_tehsils);
+            setTextIfPresent("stat-available-categories", data.available_categories);
+            setTextIfPresent("stat-available-departments", data.available_departments);
+
+            for (var i = 0; i < data.role_summary.length; i++) {
+              var rs = data.role_summary[i];
+              var rowEl = document.querySelector('#staff-role-tbody tr[data-role="' + rs.role + '"]');
+              if (rowEl) {
+                var totalCell = rowEl.querySelector('[data-col="total"]');
+                if (totalCell) totalCell.textContent = String(rs.total);
+                applyPillClass(rowEl.querySelector('[data-col="active"]'), rs.active, "pill-active");
+                applyPillClass(rowEl.querySelector('[data-col="deactivated"]'), rs.deactivated, "pill-deactivated");
+                applyPillClass(rowEl.querySelector('[data-col="archived"]'), rs.archived, "pill-archived");
+              }
+            }
+
+            if (Array.isArray(data.recent_audit)) {
+              renderRecentActivity(data.recent_audit);
+            }
+
+            var syncText = document.getElementById("overview-sync-text");
+            if (syncText) {
+              var pktStr = formatPktTimestamp(data.generated_at_iso, data.generated_at_pkt);
+              if (pktStr) {
+                syncText.textContent = "Updated " + pktStr;
+              }
+            }
+            lastSuccessAt = Date.now();
+          })
+          .catch(function () {
+            /* Preserve existing valid numbers on network or parse failure */
+          });
+      }
+
+      window.refreshAdminOverviewStats = refreshOverviewStats;
+
+      setInterval(function () {
+        if (!document.hidden) {
+          refreshOverviewStats();
+        }
+      }, REFRESH_INTERVAL_MS);
+
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden && Date.now() - lastSuccessAt >= REFRESH_INTERVAL_MS) {
+          refreshOverviewStats();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

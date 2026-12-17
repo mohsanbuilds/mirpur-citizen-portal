@@ -1,0 +1,166 @@
+{% load static %}
+<div id="portalOpeningIntro" class="portal-intro-transparent-overlay" aria-hidden="true">
+  <div class="portal-rotating-logo-wrap">
+    <img id="portalIntroRotatingLogo"
+         src="{% static 'assets/kashmir-logo.png' %}"
+         alt=""
+         class="portal-rotating-logo"
+         width="124"
+         height="124">
+  </div>
+</div>
+
+<style>
+  /* 100% transparent foreground layer - page behind is completely visible, interactive, and sharp */
+  .portal-intro-transparent-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    background: transparent !important;
+    pointer-events: none !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .portal-rotating-logo-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  /* Rotating official logo:
+     - Preserves emblem artwork, colors, lettering, and proportions
+     - Subtle layered drop shadow gives clear visual separation above the underlying page
+     - 1.6s total duration: brief smooth entrance, complete clockwise rotation, gentle fade out
+  */
+  .portal-rotating-logo {
+    width: 124px;
+    height: 124px;
+    object-fit: contain;
+    display: block;
+    pointer-events: none;
+    filter: drop-shadow(0 14px 28px rgba(0, 45, 18, 0.48)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.32));
+    animation: portalLogoSpin 1.6s cubic-bezier(0.25, 0.9, 0.35, 1) forwards;
+    will-change: transform, opacity;
+    image-rendering: -webkit-optimize-contrast;
+  }
+
+  @keyframes portalLogoSpin {
+    0% {
+      opacity: 0;
+      transform: scale(0.85) rotate(0deg);
+    }
+    15% {
+      opacity: 1;
+      transform: scale(1) rotate(54deg);
+    }
+    82% {
+      opacity: 1;
+      transform: scale(1) rotate(315deg);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(0.9) rotate(360deg);
+    }
+  }
+
+  @-webkit-keyframes portalLogoSpin {
+    0% {
+      opacity: 0;
+      -webkit-transform: scale(0.85) rotate(0deg);
+    }
+    15% {
+      opacity: 1;
+      -webkit-transform: scale(1) rotate(54deg);
+    }
+    82% {
+      opacity: 1;
+      -webkit-transform: scale(1) rotate(315deg);
+    }
+    100% {
+      opacity: 0;
+      -webkit-transform: scale(0.9) rotate(360deg);
+    }
+  }
+
+  @media (max-width: 768px) {
+    .portal-rotating-logo {
+      width: 100px;
+      height: 100px;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .portal-rotating-logo {
+      width: 86px;
+      height: 86px;
+    }
+  }
+</style>
+
+<script>
+(function() {
+  var STORAGE_KEY = 'mcp_portal_intro_seen';
+  var overlay = document.getElementById('portalOpeningIntro');
+  var logo = document.getElementById('portalIntroRotatingLogo');
+
+  function isReducedMotion() {
+    try {
+      return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch(e) {
+      return false;
+    }
+  }
+
+  function hasSeenIntro() {
+    try {
+      return sessionStorage.getItem(STORAGE_KEY) === '1';
+    } catch(e) {
+      return false;
+    }
+  }
+
+  function markSeen() {
+    try {
+      sessionStorage.setItem(STORAGE_KEY, '1');
+    } catch(e) {}
+  }
+
+  // Fast path: if already seen in this session or reduced motion preferred, remove immediately
+  if (hasSeenIntro() || isReducedMotion()) {
+    document.documentElement.classList.add('intro-seen');
+    if (overlay && overlay.parentNode) {
+      overlay.parentNode.removeChild(overlay);
+    }
+    return;
+  }
+
+  // First visit: mark seen now so subsequent navigations/refreshes skip
+  markSeen();
+
+  function cleanup() {
+    if (overlay && overlay.parentNode) {
+      overlay.parentNode.removeChild(overlay);
+    }
+  }
+
+  // Fail-safe if image fails to load
+  if (logo) {
+    logo.addEventListener('error', cleanup);
+  }
+
+  // Remove completely after 1.6s duration finishes
+  setTimeout(cleanup, 1600);
+
+  // Hard safety net (max 2.0s) so screen can never get blocked
+  setTimeout(cleanup, 2000);
+})();
+</script>
+<noscript>
+  <style>
+    #portalOpeningIntro { display: none !important; }
+  </style>
+</noscript>

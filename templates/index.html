@@ -1,0 +1,991 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mirpur Citizen Portal | Office of the Deputy Commissioner, Mirpur AJK</title>
+  <meta name="description"
+    content="The official public services portal for citizens of Mirpur, Azad Jammu and Kashmir. Access civic services, official announcements, and district transparency statistics.">
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+
+  <!-- Google Fonts: Montserrat (Headings) & Poppins (Body) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&family=Poppins:wght@300;400;500;600;700&display=swap"
+    rel="stylesheet">
+
+  <!-- Premium Government-Grade Glassmorphism Stylesheet (Cache-Busted v=4.5) -->
+  <link rel="stylesheet" href="{% static 'css/landing-hero.css' %}?v=4.5">
+</head>
+
+<body>
+  {% include 'includes/opening_animation.html' %}
+
+  <!-- ======================================================================
+       SLIDE-IN SIDE NAVIGATION DRAWER (Opened via Top-Left Hamburger)
+       ====================================================================== -->
+  <div class="portal-drawer-backdrop" id="portalDrawerBackdrop" aria-hidden="true"></div>
+  <aside class="portal-drawer glass-panel" id="portalDrawer" aria-label="Portal Navigation Drawer" aria-hidden="true">
+    <div class="portal-drawer-header">
+      <div class="portal-drawer-brand">
+        <div class="portal-drawer-logo-glass">
+          <img src="{% static 'assets/kashmir-logo.png' %}" alt="Government of Azad Jammu &amp; Kashmir Seal">
+        </div>
+        <div>
+          <div class="portal-drawer-title">Mirpur Citizen Portal</div>
+          <div class="portal-drawer-sub">Office of the Deputy Commissioner</div>
+        </div>
+      </div>
+      <button class="portal-drawer-close" id="portalDrawerClose" aria-label="Close menu">&times;</button>
+    </div>
+
+    <ul class="portal-drawer-menu">
+      <li class="portal-drawer-item">
+        <a href="{% url 'home' %}">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
+          </svg>
+          <span>Home</span>
+        </a>
+      </li>
+      <li class="portal-drawer-item">
+        <a href="{% url 'overseas' %}">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" />
+          </svg>
+          <span>Overseas Kashmiris Portal</span>
+        </a>
+      </li>
+      <li class="portal-drawer-item">
+        <a href="{% url 'announcements' %}">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 12h-2v-2h2v2zm0-4h-2V6h2v4z" />
+          </svg>
+          <span>Official Announcements</span>
+        </a>
+      </li>
+      <li class="portal-drawer-item">
+        <a href="#statistics">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+          </svg>
+          <span>Complaint Statistics</span>
+        </a>
+      </li>
+      <li class="portal-drawer-item">
+        <a href="#citizenGuidelines">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
+          </svg>
+          <span>Citizen Guidelines</span>
+        </a>
+      </li>
+      <li class="portal-drawer-item">
+        <a href="{% url 'complaint' %}">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
+          </svg>
+          <span>Lodge a Complaint</span>
+        </a>
+      </li>
+    </ul>
+
+    <div class="portal-drawer-auth">
+      {% if request.user.is_authenticated %}
+      {% if request.user.role == 'CITIZEN' %}
+      <a href="{% url 'citizen_dashboard' %}" class="glass-btn glass-btn-primary">My Citizen Dashboard</a>
+      {% else %}
+      <a href="{% url 'staff_dashboard' %}" class="glass-btn glass-btn-primary">Officer Dashboard</a>
+      {% endif %}
+      {% else %}
+      <a href="{% url 'login' %}" class="glass-btn glass-btn-outline">Sign In</a>
+      <a href="{% url 'register' %}" class="glass-btn glass-btn-primary">Sign Up</a>
+      {% endif %}
+    </div>
+  </aside>
+
+  <!-- ======================================================================
+       1. HERO BANNER (Mirpur City Background ONLY in this section)
+       ====================================================================== -->
+  <header class="portal-hero-screen" id="heroSection">
+
+    <!-- ------------------------------------------------------------------
+         1. STICKY GLASS NAVBAR (Hamburger Left, Sign In / Sign Up Right)
+         ------------------------------------------------------------------ -->
+    <nav class="portal-glass-navbar" id="portalNavbar" aria-label="Portal Navigation">
+      <div class="portal-navbar-inner">
+        <!-- Left: Hamburger Menu Button -->
+        <button class="portal-menu-btn" id="portalMenuBtn" aria-label="Open Navigation Drawer" title="Menu">
+          <span class="portal-menu-bar"></span>
+          <span class="portal-menu-bar"></span>
+          <span class="portal-menu-bar"></span>
+        </button>
+
+        <!-- Center Mini Emblem for Sticky Scrolled State (Subtle) -->
+        <div class="portal-nav-brand-mini">
+          <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJK Government Emblem">
+          <span>Mirpur Citizen Portal</span>
+        </div>
+
+        <!-- Right: Glass Authentication Buttons -->
+        <div class="portal-auth-btns" id="portalAuthBtns">
+          {% if request.user.is_authenticated %}
+          {% if request.user.role == 'CITIZEN' %}
+          <a href="{% url 'citizen_dashboard' %}" class="glass-btn glass-btn-primary" id="btnMyDashboard">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
+            </svg>
+            <span>My Dashboard</span>
+          </a>
+          {% else %}
+          <a href="{% url 'staff_dashboard' %}" class="glass-btn glass-btn-primary" id="btnOfficerDashboard">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" />
+            </svg>
+            <span>Officer Dashboard</span>
+          </a>
+          {% endif %}
+          {% else %}
+          <a href="{% url 'login' %}" class="glass-btn glass-btn-outline" id="btnSignIn"
+            aria-label="Sign in to your account">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M11 7L9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5-5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8v14z" />
+            </svg>
+            <span>Sign In</span>
+          </a>
+          <a href="{% url 'register' %}" class="glass-btn glass-btn-primary" id="btnSignUp"
+            aria-label="Create a new citizen account">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+            </svg>
+            <span>Sign Up</span>
+          </a>
+          {% endif %}
+        </div>
+      </div>
+    </nav>
+
+    <div class="portal-hero-content-layer">
+
+      <!-- ------------------------------------------------------------------
+           2. PROMINENT LOGO & HERO TITLE BANNER
+           ------------------------------------------------------------------ -->
+      <section class="portal-hero-crest-section" aria-label="Government Emblem and District Authority">
+        <!-- Prominent AJK Government Emblem: 120px desktop, 80px mobile with golden/white glow and thin glass ring -->
+        <a href="{% url 'home' %}" class="portal-hero-emblem-wrap"
+          title="Mirpur Citizen Portal - Government of Azad Jammu &amp; Kashmir" aria-label="Mirpur Citizen Portal">
+          <div class="portal-hero-emblem-glass">
+            <img src="{% static 'assets/kashmir-logo.png' %}"
+              alt="Official Emblem of the Government of the State of Azad Jammu &amp; Kashmir">
+          </div>
+          <div class="portal-emblem-titles">
+            <span class="portal-emblem-sup">GOVERNMENT OF AZAD JAMMU &amp; KASHMIR</span>
+            <span class="portal-emblem-sub">DISTRICT ADMINISTRATION MIRPUR</span>
+          </div>
+        </a>
+
+        <!-- Main Title & Subtitle -->
+        <div class="portal-hero-center">
+          <h1 class="portal-hero-title">WELCOME TO MIRPUR CITIZEN PORTAL</h1>
+          <p class="portal-hero-tagline">Your city, your services, one portal.</p>
+        </div>
+      </section>
+
+      <!-- ------------------------------------------------------------------
+           3. CRYSTAL (GLASSMORPHISM) CARDS & SLIDER
+           ------------------------------------------------------------------ -->
+      <section class="portal-carousel-section" id="portalCarouselSection"
+        aria-label="District Highlights and Civic Services Carousel">
+        <div class="portal-carousel-container">
+
+          <!-- Previous Arrow Control (Glass) -->
+          <button class="portal-carousel-arrow portal-arrow-prev glass-arrow-btn" id="portalCarouselPrev"
+            aria-label="Previous slide" title="Previous slide">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
+            </svg>
+          </button>
+
+          <!-- Carousel Viewport -->
+          <div class="portal-carousel-viewport" id="portalCarouselViewport" tabindex="0" role="region"
+            aria-roledescription="carousel" aria-label="Featured Citizen Services">
+            <div class="portal-carousel-track" id="portalCarouselTrack">
+
+              <!-- Card 1: Submit a Complaint (Green Tint) -->
+              <div class="portal-carousel-slide" role="group" aria-roledescription="slide"
+                aria-label="1 of 6: Submit a Complaint">
+                <div class="glass-card card-tint-green">
+                  <div class="portal-card-top">
+                    <div class="portal-card-header-line">
+                      <span class="glass-badge badge-green">LODGE CONCERN</span>
+                      <div class="glass-icon-circle icon-green">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" />
+                        </svg>
+                      </div>
+                    </div>
+                    <h2 class="portal-card-title">Submit a Complaint</h2>
+                    <p class="portal-card-desc">Raise a concern with District Administration Mirpur through your citizen
+                      account.</p>
+                  </div>
+                  <div class="portal-card-bottom-wrap">
+                    <div class="portal-card-divider"></div>
+                    <a href="{% url 'complaint' %}" class="portal-card-btn btn-tint-green">
+                      <span>Submit Complaint</span>
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+                      </svg>
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Card 2: Overseas Complaints (Cyan Tint) -->
+              <div class="portal-carousel-slide" role="group" aria-roledescription="slide"
+                aria-label="2 of 6: Overseas Complaints">
+                <div class="glass-card card-tint-cyan">
+                  <div class="portal-card-top">
+                    <div class="portal-card-header-line">
+                      <span class="glass-badge badge-cyan">DIASPORA SERVICES</span>
+                      <div class="glass-icon-circle icon-cyan">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" />
+                        </svg>
+                      </div>
+                    </div>
+                    <h2 class="portal-card-title">Overseas Complaints</h2>
+                    <p class="portal-card-desc">Living abroad? Submit a complaint concerning Mirpur and follow its
+                      progress online.</p>
+                  </div>
+                  <div class="portal-card-bottom-wrap">
+                    <div class="portal-card-divider"></div>
+                    <a href="{% url 'overseas' %}" class="portal-card-btn btn-tint-cyan">
+                      <span>Overseas Complaints</span>
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+                      </svg>
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Card 3: Upload Your Application (Amber Tint) -->
+              <div class="portal-carousel-slide" role="group" aria-roledescription="slide"
+                aria-label="3 of 6: Upload Your Application">
+                <div class="glass-card card-tint-amber">
+                  <div class="portal-card-top">
+                    <div class="portal-card-header-line">
+                      <span class="glass-badge badge-amber">SUBMISSION GUIDE</span>
+                      <div class="glass-icon-circle icon-amber">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z" />
+                        </svg>
+                      </div>
+                    </div>
+                    <h2 class="portal-card-title">Upload Your Application</h2>
+                    <p class="portal-card-desc">Type your complaint or upload a clear photograph of a handwritten
+                      application, with supporting documents.</p>
+                  </div>
+                  <div class="portal-card-bottom-wrap">
+                    <div class="portal-card-divider"></div>
+                    <button type="button" class="portal-card-btn btn-tint-amber" data-modal-target="modalHowToSubmit"
+                      aria-haspopup="dialog">
+                      <span>How to Submit</span>
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Card 4: Track Your Complaint (Lime Tint) -->
+              <div class="portal-carousel-slide" role="group" aria-roledescription="slide"
+                aria-label="4 of 6: Track Your Complaint">
+                <div class="glass-card card-tint-lime">
+                  <div class="portal-card-top">
+                    <div class="portal-card-header-line">
+                      <span class="glass-badge badge-lime">CASE TRACKING</span>
+                      <div class="glass-icon-circle icon-lime">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+                        </svg>
+                      </div>
+                    </div>
+                    <h2 class="portal-card-title">Track Your Complaint</h2>
+                    <p class="portal-card-desc">View your submitted complaints, reference IDs, current status, and
+                      available officer updates.</p>
+                  </div>
+                  <div class="portal-card-bottom-wrap">
+                    <div class="portal-card-divider"></div>
+                    <a href="{% url 'track' %}" class="portal-card-btn btn-tint-lime">
+                      <span>Track My Complaint</span>
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+                      </svg>
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Card 5: How the Portal Works (Orange Tint) -->
+              <div class="portal-carousel-slide" role="group" aria-roledescription="slide"
+                aria-label="5 of 6: How the Portal Works">
+                <div class="glass-card card-tint-orange">
+                  <div class="portal-card-top">
+                    <div class="portal-card-header-line">
+                      <span class="glass-badge badge-orange">STEP-BY-STEP</span>
+                      <div class="glass-icon-circle icon-orange">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" />
+                        </svg>
+                      </div>
+                    </div>
+                    <h2 class="portal-card-title">How the Portal Works</h2>
+                    <p class="portal-card-desc">Create an account, submit your complaint, and follow updates from your
+                      dashboard.</p>
+                  </div>
+                  <div class="portal-card-bottom-wrap">
+                    <div class="portal-card-divider"></div>
+                    <button type="button" class="portal-card-btn btn-tint-orange" data-modal-target="modalHowItWorks"
+                      aria-haspopup="dialog">
+                      <span>View Guide</span>
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Card 6: Public Progress & Notices (Cyan Tint) -->
+              <div class="portal-carousel-slide" role="group" aria-roledescription="slide"
+                aria-label="6 of 6: Public Progress & Notices">
+                <div class="glass-card card-tint-cyan">
+                  <div class="portal-card-top">
+                    <div class="portal-card-header-line">
+                      <span class="glass-badge badge-cyan">TRANSPARENCY</span>
+                      <div class="glass-icon-circle icon-cyan">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h2v7H7zm4-3h2v10h-2zm4 6h2v4h-2z" />
+                        </svg>
+                      </div>
+                    </div>
+                    <h2 class="portal-card-title">Public Progress &amp; Notices</h2>
+                    <p class="portal-card-desc">Follow the progress of complaints you submitted and read official
+                      announcements from the district administration.</p>
+                  </div>
+                  <div class="portal-card-bottom-wrap">
+                    <div class="portal-card-divider"></div>
+                    <a href="{% url 'announcements' %}" class="portal-card-btn btn-tint-cyan">
+                      <span>View Updates</span>
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+                      </svg>
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+            </div><!-- /.portal-carousel-track -->
+          </div><!-- /.portal-carousel-viewport -->
+
+          <!-- Next Arrow Control (Glass) -->
+          <button class="portal-carousel-arrow portal-arrow-next glass-arrow-btn" id="portalCarouselNext"
+            aria-label="Next slide" title="Next slide">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+            </svg>
+          </button>
+
+        </div><!-- /.portal-carousel-container -->
+
+        <!-- Glass Pill-Shaped Dots (Active Dot in Gold) -->
+        <div class="portal-carousel-dots" id="portalCarouselDots" role="tablist" aria-label="Slide indicators">
+          <button class="portal-carousel-dot glass-dot active" data-index="0" role="tab" aria-selected="true"
+            aria-label="Slide 1: Submit a Complaint"></button>
+          <button class="portal-carousel-dot glass-dot" data-index="1" role="tab" aria-selected="false"
+            aria-label="Slide 2: Overseas Complaints"></button>
+          <button class="portal-carousel-dot glass-dot" data-index="2" role="tab" aria-selected="false"
+            aria-label="Slide 3: Upload Your Application"></button>
+          <button class="portal-carousel-dot glass-dot" data-index="3" role="tab" aria-selected="false"
+            aria-label="Slide 4: Track Your Complaint"></button>
+          <button class="portal-carousel-dot glass-dot" data-index="4" role="tab" aria-selected="false"
+            aria-label="Slide 5: How the Portal Works"></button>
+          <button class="portal-carousel-dot glass-dot" data-index="5" role="tab" aria-selected="false"
+            aria-label="Slide 6: Public Progress &amp; Notices"></button>
+        </div>
+      </section>
+
+    </div><!-- /.portal-hero-content-layer -->
+  </header><!-- /#heroSection -->
+
+  <!-- ======================================================================
+       MAIN PORTAL CONTENT (Clean White Backgrounds & Distinct Sections)
+       ====================================================================== -->
+  <main class="portal-main-content" id="mainContent" role="main">
+
+    <!-- ------------------------------------------------------------------
+         4. CITIZEN REGISTRATION GROWTH
+         ------------------------------------------------------------------ -->
+    <section class="portal-stats-section" id="statistics" aria-labelledby="statsHeading">
+      <div class="portal-section-container">
+        <div class="portal-stats-heading-row">
+          <h2 id="statsHeading" class="portal-stats-title">Citizens Registered on the Portal</h2>
+        </div>
+
+        <div class="glass-chart-container citizen-registration-panel" id="registrationChartContainer"
+          data-total="{{ stats.total }}" data-endpoint="{% url 'public_statistics_api' %}">
+
+          <div class="registration-panel-toolbar">
+            <div class="citizen-registration-summary">
+              <div class="citizen-registration-eyebrow">
+                <span>Total Registered Citizens</span>
+                <span class="citizen-lifetime-pill" title="All-time verified citizen accounts, independent of the selected period">Lifetime Total</span>
+              </div>
+              <strong id="registeredCitizenTotal">{{ stats.total }}</strong>
+              <p>Verified citizen accounts registered across Mirpur District.</p>
+            </div>
+
+            <div class="registration-filter-controls" aria-label="Registration chart period controls">
+              <div class="registration-filter-group">
+                <span class="registration-filter-label" id="registrationViewGroupLabel">View</span>
+                <div class="registration-view-toggle" role="group" aria-labelledby="registrationViewGroupLabel">
+                  <button type="button" class="registration-view-btn is-active" id="registrationViewMonthly"
+                    data-view="monthly" aria-pressed="true">Monthly</button>
+                  <button type="button" class="registration-view-btn" id="registrationViewYearly"
+                    data-view="yearly" aria-pressed="false">Yearly</button>
+                </div>
+              </div>
+
+              <div class="registration-filter-group">
+                <label class="registration-filter-label" for="registrationYearSelect">Year</label>
+                <div class="registration-select-wrap">
+                  <select id="registrationYearSelect" class="registration-select">
+                    {% for yr in stats.available_years %}
+                    <option value="{{ yr }}" {% if yr == stats.year %}selected{% endif %}>{{ yr }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+
+              <div class="registration-filter-group" id="registrationMonthControl">
+                <label class="registration-filter-label" for="registrationMonthSelect">Month</label>
+                <div class="registration-select-wrap">
+                  <select id="registrationMonthSelect" class="registration-select">
+                    <option value="1" {% if stats.month == 1 %}selected{% endif %}>January</option>
+                    <option value="2" {% if stats.month == 2 %}selected{% endif %}>February</option>
+                    <option value="3" {% if stats.month == 3 %}selected{% endif %}>March</option>
+                    <option value="4" {% if stats.month == 4 %}selected{% endif %}>April</option>
+                    <option value="5" {% if stats.month == 5 %}selected{% endif %}>May</option>
+                    <option value="6" {% if stats.month == 6 %}selected{% endif %}>June</option>
+                    <option value="7" {% if stats.month == 7 %}selected{% endif %}>July</option>
+                    <option value="8" {% if stats.month == 8 %}selected{% endif %}>August</option>
+                    <option value="9" {% if stats.month == 9 %}selected{% endif %}>September</option>
+                    <option value="10" {% if stats.month == 10 %}selected{% endif %}>October</option>
+                    <option value="11" {% if stats.month == 11 %}selected{% endif %}>November</option>
+                    <option value="12" {% if stats.month == 12 %}selected{% endif %}>December</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="registration-chart-header">
+            <h3 class="registration-chart-title" id="registrationChartTitle">{{ stats.chart_title }}</h3>
+            <div class="registration-chart-status">
+              <span class="registration-period-summary" id="registrationPeriodSummary"></span>
+              <span class="registration-loading-pill" id="registrationLoadingState" hidden aria-live="polite">Updating&hellip;</span>
+            </div>
+          </div>
+
+          <div class="glass-chart-canvas-wrap" id="registrationCanvasWrap">
+            <canvas id="citizenRegistrationChart"
+              aria-label="Cumulative citizen registrations for the selected period" role="img"></canvas>
+          </div>
+
+          <div class="portal-graph-baseline-note" id="registrationEmptyState" {% if stats.total and not stats.is_future %}hidden{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
+            </svg>
+            <span id="registrationEmptyText">No citizen registrations recorded for the selected period.</span>
+          </div>
+
+          <div class="portal-graph-error-note" id="registrationErrorState" hidden role="alert">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
+            </svg>
+            <span id="registrationErrorText">Unable to load registration statistics right now.</span>
+            <button type="button" class="registration-retry-btn" id="registrationRetryBtn">Retry</button>
+          </div>
+
+          {{ stats|json_script:"registrationInitialStats" }}
+        </div>
+
+      </div><!-- /.portal-section-container -->
+    </section>
+
+    <!-- ==================================================================
+         5. IMPORTANT GUIDELINES FOR CITIZENS (Instruction Cards)
+         Directly below citizen registration statistics
+         ================================================================== -->
+    {% include 'includes/citizen_guidelines.html' %}
+
+  </main><!-- /#mainContent -->
+
+  <!-- ------------------------------------------------------------------
+       6. PROFESSIONAL DISTRICT GOVERNANCE FOOTER (White/Light Grey #F8FAFC)
+       ------------------------------------------------------------------ -->
+  <footer class="glass-panel glass-footer" role="contentinfo">
+    <div class="portal-section-container">
+      <div class="glass-footer-grid">
+
+        <!-- Column 1: Authority & Branding -->
+        <div class="glass-footer-col footer-col-brand">
+          <div class="footer-logo-row">
+            <div class="footer-logo-glass">
+              <img src="{% static 'assets/kashmir-logo.png' %}" alt="Government of Azad Jammu &amp; Kashmir">
+            </div>
+            <div>
+              <h3 class="footer-brand-title">Mirpur Citizen Portal</h3>
+              <p class="footer-brand-sub">Office of the Deputy Commissioner, Mirpur</p>
+              <p class="footer-brand-govt">Government of the State of Azad Jammu &amp; Kashmir</p>
+            </div>
+          </div>
+          <p class="footer-mission-text">
+            Unified digital administrative gateway ensuring transparent civic service delivery, direct complaint
+            adjudication, and verified public records for residents and overseas diaspora.
+          </p>
+        </div>
+
+        <!-- Column 2: Quick Links -->
+        <div class="glass-footer-col footer-col-links">
+          <h4 class="footer-heading">Quick Links</h4>
+          <ul class="footer-nav-list">
+            <li><a href="{% url 'home' %}">Home</a></li>
+            <li><a href="{% url 'announcements' %}">Official Announcements</a></li>
+            <li><a href="{% url 'overseas' %}">Overseas Kashmiris Portal</a></li>
+            <li><a href="#statistics">Citizen Registration Growth</a></li>
+            <li><a href="#citizenGuidelines">Important Citizen Guidelines</a></li>
+            <li><a href="{% url 'complaint' %}">File a Public Complaint</a></li>
+          </ul>
+        </div>
+
+        <!-- Column 3: DC Office Contact Details -->
+        <div class="glass-footer-col footer-col-contact">
+          <h4 class="footer-heading">DC Office Mirpur</h4>
+          <ul class="footer-contact-list">
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
+              </svg>
+              <span>Deputy Commissioner Complex, Allama Iqbal Road, Mirpur, AJK</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z" />
+              </svg>
+              <span>dc.mirpur@ajk.gov.pk</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z" />
+              </svg>
+              <span>Mon – Fri: 08:30 AM – 04:30 PM</span>
+            </li>
+          </ul>
+        </div>
+
+      </div><!-- /.glass-footer-grid -->
+
+      <div class="glass-footer-bottom">
+        <span>&copy; 2026 Office of the Deputy Commissioner Mirpur, Azad Jammu &amp; Kashmir. All rights
+          reserved.</span>
+        <span class="footer-security-tag">Official District Governance Portal</span>
+      </div>
+    </div><!-- /.portal-section-container -->
+  </footer>
+
+  <!-- =========================================================================
+       ACCESSIBLE MODAL 1: HOW TO SUBMIT APPLICATION
+       ========================================================================= -->
+  <div class="portal-modal-backdrop" id="modalHowToSubmit" role="dialog" aria-modal="true"
+    aria-labelledby="modalHowToSubmitTitle" aria-describedby="modalHowToSubmitDesc" hidden>
+    <div class="portal-modal-card">
+      <div class="portal-modal-header">
+        <div class="portal-modal-header-text">
+          <div class="glass-badge badge-amber">SUBMISSION GUIDANCE</div>
+          <h3 id="modalHowToSubmitTitle" class="portal-modal-title">How to Submit Your Application</h3>
+          <p id="modalHowToSubmitDesc" class="portal-modal-subtitle">Official guidance for filing clear, actionable
+            complaints with the District Administration Mirpur.</p>
+        </div>
+        <button type="button" class="portal-modal-close-btn" data-modal-close
+          aria-label="Close submission guidance dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="portal-modal-body">
+        <!-- Unified guidance notice -->
+        <div class="portal-modal-callout">
+          <div class="callout-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" />
+            </svg>
+          </div>
+          <div class="callout-content">
+            <strong>Unified Complaint Submission</strong>
+            <p>This is guidance for the same complaint process, not a separate application system. You may submit your
+              grievance using either of the two methods below.</p>
+          </div>
+        </div>
+
+        <div class="portal-modal-methods">
+          <!-- Method 1: Typed -->
+          <div class="portal-method-card">
+            <div class="method-card-badge">METHOD 1</div>
+            <h4 class="method-card-title">Digital Typed Complaint</h4>
+            <p class="method-card-text">Type your complaint description directly into the portal form in English or
+              Urdu. Clearly state the problem, exact location, date, and concerned department.</p>
+          </div>
+
+          <!-- Method 2: Handwritten Upload -->
+          <div class="portal-method-card">
+            <div class="method-card-badge">METHOD 2</div>
+            <h4 class="method-card-title">Handwritten Application Upload</h4>
+            <p class="method-card-text">Write your application on paper addressed to the Deputy Commissioner Mirpur.
+              Capture a clear, legible photograph or scan and upload it with your submission.</p>
+          </div>
+        </div>
+
+        <div class="portal-modal-section-title">Supporting Documents &amp; Best Practices</div>
+        <ul class="portal-modal-checklist">
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
+            </svg>
+            <span><strong>Clear Visuals:</strong> Ensure handwriting, signatures, and document stamps are legible
+              without dark shadows, blur, or glare.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
+            </svg>
+            <span><strong>Accepted File Formats:</strong> Images (JPG, JPEG, PNG) and documents (PDF) up to 10MB per
+              file.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
+            </svg>
+            <span><strong>Supporting Evidence:</strong> Attach relevant utility bills, previous official receipts, CNIC
+              copy, or site photographs to speed up verification.</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="portal-modal-footer">
+        <button type="button" class="portal-modal-btn btn-secondary" data-modal-close>Close</button>
+        <a href="{% url 'complaint' %}" class="portal-modal-btn btn-primary">
+          <span>Submit Complaint Online</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+          </svg>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       ACCESSIBLE MODAL 2: HOW THE PORTAL WORKS
+       ========================================================================= -->
+  <div class="portal-modal-backdrop" id="modalHowItWorks" role="dialog" aria-modal="true"
+    aria-labelledby="modalHowItWorksTitle" aria-describedby="modalHowItWorksDesc" hidden>
+    <div class="portal-modal-card">
+      <div class="portal-modal-header">
+        <div class="portal-modal-header-text">
+          <div class="glass-badge badge-orange">PORTAL GUIDE</div>
+          <h3 id="modalHowItWorksTitle" class="portal-modal-title">How the Portal Works</h3>
+          <p id="modalHowItWorksDesc" class="portal-modal-subtitle">A transparent 4-step administrative grievance
+            redressal process for all citizens of Mirpur.</p>
+        </div>
+        <button type="button" class="portal-modal-close-btn" data-modal-close aria-label="Close portal guide dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="portal-modal-body">
+        <div class="portal-modal-steps">
+          <!-- Step 1 -->
+          <div class="portal-step-item">
+            <div class="step-num-circle">1</div>
+            <div class="step-content">
+              <h4 class="step-title">Create an Account</h4>
+              <p class="step-text">Sign up with your full name, CNIC number (<strong>required</strong> for identity
+                verification), and mobile phone number (<strong>required</strong> for SMS tracking alerts). Email
+                address is <strong>optional</strong>.</p>
+            </div>
+          </div>
+
+          <!-- Step 2 -->
+          <div class="portal-step-item">
+            <div class="step-num-circle">2</div>
+            <div class="step-content">
+              <h4 class="step-title">Submit Your Complaint</h4>
+              <p class="step-text">Select the concerned department, describe your grievance or upload a handwritten
+                application scan, and attach supporting documentation.</p>
+            </div>
+          </div>
+
+          <!-- Step 3 -->
+          <div class="portal-step-item">
+            <div class="step-num-circle">3</div>
+            <div class="step-content">
+              <h4 class="step-title">Receive Complaint Reference ID</h4>
+              <p class="step-text">An official tracking ID is immediately generated upon submission. You will also
+                receive an SMS confirmation with reference details for your records.</p>
+            </div>
+          </div>
+
+          <!-- Step 4 -->
+          <div class="portal-step-item">
+            <div class="step-num-circle">4</div>
+            <div class="step-content">
+              <h4 class="step-title">Track Updates from Your Dashboard</h4>
+              <p class="step-text">Follow inquiry status in real time from your citizen dashboard. Cases are formally
+                marked as <strong>Solved</strong> only after review and approval by the Deputy Commissioner (DC) Mirpur.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="portal-modal-footer">
+        <button type="button" class="portal-modal-btn btn-secondary" data-modal-close>Close</button>
+        {% if request.user.is_authenticated %}
+        <a href="{% url 'citizen_dashboard' %}" class="portal-modal-btn btn-primary">
+          <span>My Dashboard</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+          </svg>
+        </a>
+        {% else %}
+        <a href="{% url 'register' %}" class="portal-modal-btn btn-primary">
+          <span>Create Account</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+          </svg>
+        </a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       ACCESSIBLE MODAL 3: CITIZEN POLICY & LEGAL GUIDELINES
+       ========================================================================= -->
+  <div class="portal-modal-backdrop" id="modalCitizenPolicy" role="dialog" aria-modal="true"
+    aria-labelledby="modalCitizenPolicyTitle" aria-describedby="modalCitizenPolicyDesc" hidden>
+    <div class="portal-modal-card" style="max-width: 700px;">
+      <div class="portal-modal-header">
+        <div class="portal-modal-header-text">
+          <div class="glass-badge badge-green">GOVERNMENT DIRECTIVE</div>
+          <h3 id="modalCitizenPolicyTitle" class="portal-modal-title">Citizen Guidelines &amp; Redressal Policy</h3>
+          <p id="modalCitizenPolicyDesc" class="portal-modal-subtitle">Official standards, verification procedures, and
+            legal framework — Office of the Deputy Commissioner, Mirpur.</p>
+        </div>
+        <button type="button" class="portal-modal-close-btn" data-modal-close aria-label="Close citizen policy dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="portal-modal-body" style="gap: 16px;">
+        <!-- Official Notice Callout -->
+        <div class="portal-modal-callout">
+          <div class="callout-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" />
+            </svg>
+          </div>
+          <div class="callout-content">
+            <strong>Public Service Integrity Framework</strong>
+            <p>The DC Mirpur Citizen Portal is a solemn administrative conduit between residents and the district
+              government. Strict compliance with identity and petition standards ensures rapid, fair adjudication for
+              all.</p>
+          </div>
+        </div>
+
+        <!-- Section 1: Account Registration & Identity -->
+        <div>
+          <h4
+            style="font-family: var(--font-heading); color: #86efac; font-size: 15px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <polyline points="16 11 18 13 22 9" />
+            </svg>
+            1. Account Registration Standards
+          </h4>
+          <ul class="portal-modal-checklist">
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
+              </svg>
+              <span><strong>Identity Authenticity:</strong> All citizen accounts require a legitimate full name and
+                13-digit Computerized National Identity Card (CNIC) number verified against NADRA records.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
+              </svg>
+              <span><strong>Active Contact:</strong> A functioning, personal mobile number is mandatory to receive
+                official case updates and inquiry notices.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
+              </svg>
+              <span><strong>Anti-Impersonation:</strong> Creation of accounts using unauthorized third-party credentials
+                will lead to immediate administrative deactivation after checking.</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Section 2: Complaint Submission -->
+        <div>
+          <h4
+            style="font-family: var(--font-heading); color: #7dd3fc; font-size: 15px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+              <polyline points="14 2 14 8 20 8" />
+              <path d="m9 15 2 2 4-4" />
+            </svg>
+            2. Complaint Submission &amp; Veracity
+          </h4>
+          <ul class="portal-modal-checklist">
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
+              </svg>
+              <span><strong>Clear Particulars:</strong> Petitioners must clearly describe the problem, precise
+                geographic location, and all relevant details.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
+              </svg>
+              <span><strong>Genuine Evidence:</strong> Any uploaded photographs or documents must be authentic. Officers
+                inspect all attachments before initiating field inquiries.</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Section 3: Statutory Warning & Due Process -->
+        <div>
+          <h4
+            style="font-family: var(--font-heading); color: #fde047; font-size: 15px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            3. Legal Action &amp; Statutory Fine Policy
+          </h4>
+          <ul class="portal-modal-checklist">
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
+              </svg>
+              <span><strong>Rejection of False Complaints:</strong> Frivolous, fabricated, or malicious petitions will
+                be summarily rejected by the district office.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
+              </svg>
+              <span><strong>Proposed Legal Fine:</strong> A proposed fine of Rs. 5,000 to Rs. 50,000 may apply only if
+                approved by the competent authority and allowed by law. <em>Any fine will be imposed only where
+                  authorized by applicable law.</em></span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
+              </svg>
+              <span><strong>Right to Explain / Due Process:</strong> You will be given a chance to explain your position
+                according to the applicable legal process before any final administrative determination.</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="portal-modal-footer">
+        <button type="button" class="portal-modal-btn btn-secondary" data-modal-close>Close Policy</button>
+        <a href="{% url 'citizen_guidelines' %}" class="portal-modal-btn btn-secondary">
+          <span>Full Policy Page</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="currentColor">
+            <path
+              d="M14 3h7v7h-2V6.41l-9.29 9.3-1.42-1.42 9.3-9.29H14V3zM5 5h6V3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-6h-2v6H5V5z" />
+          </svg>
+        </a>
+        {% if request.user.is_authenticated %}
+        <a href="{% url 'citizen_dashboard' %}" class="portal-modal-btn btn-primary">
+          <span>My Citizen Dashboard</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+          </svg>
+        </a>
+        {% else %}
+        <a href="{% url 'register' %}" class="portal-modal-btn btn-primary">
+          <span>Create Verified Account</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+          </svg>
+        </a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Chart.js (Locally bundled, zero CDN latency/dependency) -->
+  <script src="{% static 'js/chart.min.js' %}?v=2.5"></script>
+  <!-- Componentized Interactive Controller -->
+  <script src="{% static 'js/landing-hero.js' %}?v=4.3"></script>
+  <script src="{% static 'js/citizen-registration-chart.js' %}?v=2"></script>
+</body>
+
+</html>

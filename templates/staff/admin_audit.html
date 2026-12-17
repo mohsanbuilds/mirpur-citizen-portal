@@ -1,0 +1,560 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Audit History | Super Admin | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+  <style>
+    .audit-page-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .audit-page-head h2 {
+      margin: 0 0 4px 0;
+      color: var(--t);
+    }
+    .audit-page-sub {
+      color: var(--m);
+      font-size: 13px;
+      margin: 0;
+    }
+    .audit-scope-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      color: #166534;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .filter-card {
+      background: var(--w);
+      border: 1px solid #d7e6dc;
+      border-radius: var(--r);
+      padding: 18px 20px;
+      box-shadow: var(--sh);
+      margin-bottom: 18px;
+    }
+    .filter-grid {
+      display: grid;
+      grid-template-columns: minmax(180px, 1.1fr) minmax(210px, 1.4fr) minmax(145px, 0.9fr) minmax(145px, 0.9fr) auto;
+      gap: 12px;
+      align-items: end;
+    }
+    @media (max-width: 1120px) {
+      .filter-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .filter-actions {
+        grid-column: 1 / -1;
+      }
+    }
+    @media (max-width: 600px) {
+      .filter-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .filter-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .filter-group label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+    }
+    .filter-group select,
+    .filter-group input {
+      padding: 8px 12px;
+      border: 1px solid var(--b);
+      border-radius: var(--r);
+      font-size: 13px;
+      background: #fff;
+      color: var(--t);
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .filter-group select:focus,
+    .filter-group input:focus {
+      outline: none;
+      border-color: var(--g7);
+      box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.12);
+    }
+    .filter-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .btn-filter {
+      padding: 9px 18px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .btn-clear {
+      padding: 8px 14px;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      text-decoration: none;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      background: #f8fafc;
+      border-radius: var(--r);
+      font-weight: 600;
+    }
+    .btn-clear:hover {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+    .filter-hint {
+      margin-top: 10px;
+      font-size: 11.5px;
+      color: var(--m);
+    }
+    .filter-error-banner {
+      margin-bottom: 16px;
+      padding: 12px 16px;
+      border-radius: var(--r);
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-left: 4px solid #dc2626;
+      color: #991b1b;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .audit-summary-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+      font-size: 13px;
+      color: #334155;
+    }
+    .records-count-label {
+      font-weight: 600;
+    }
+    .tz-note {
+      font-size: 12px;
+      color: var(--m);
+    }
+
+    .card {
+      background: var(--w);
+      border: 1px solid #d7e6dc;
+      border-radius: var(--r);
+      box-shadow: var(--sh);
+      overflow: hidden;
+    }
+    .table-wrap {
+      overflow-x: auto;
+    }
+    .audit-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .audit-table th {
+      background: #f8fafc;
+      color: #334155;
+      font-weight: 600;
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--b);
+      font-size: 12px;
+    }
+    .audit-table td {
+      padding: 12px 14px;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: top;
+    }
+    .audit-table tbody tr:hover {
+      background: #fcfdfd;
+    }
+    .timestamp-col {
+      white-space: nowrap;
+      color: #334155;
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    .event-badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .ev-ACCOUNT_CREATED { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+    .ev-ROLE_CHANGED { background: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe; }
+    .ev-JURISDICTION_CHANGED { background: #ede9fe; color: #5b21b6; border: 1px solid #ddd6fe; }
+    .ev-DEACTIVATED { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+    .ev-REACTIVATED { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
+    .ev-ARCHIVED { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .ev-RESTORED { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
+    .ev-ACCOUNT_DELETED { background: #7f1d1d; color: #ffffff; border: 1px solid #991b1b; }
+    .ev-PASSWORD_RESET { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .ev-EMAIL_CHANGED { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+    .ev-CNIC_CORRECTED { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .ev-PROFILE_UPDATED { background: #f3f4f6; color: #374151; border: 1px solid #e5e7eb; }
+
+    .target-name-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-weight: 600;
+      color: var(--t);
+    }
+    .state-chip {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+    .state-deleted {
+      background: #fee2e2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+    }
+    .state-archived {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+    }
+    .sub-meta {
+      font-size: 11.5px;
+      color: var(--m);
+      margin-top: 3px;
+      font-family: monospace;
+    }
+    .change-diff {
+      font-family: monospace;
+      font-size: 12px;
+      background: #f8fafc;
+      padding: 4px 8px;
+      border-radius: 4px;
+      display: inline-block;
+      border: 1px solid #e2e8f0;
+    }
+    .audit-note {
+      font-size: 12px;
+      color: var(--m);
+      margin-top: 0;
+      line-height: 1.45;
+    }
+    .audit-note.has-diff {
+      margin-top: 5px;
+    }
+
+    .pagination-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 14px 18px;
+      background: #f8fafc;
+      border-top: 1px solid var(--b);
+    }
+    .pagination-info {
+      font-size: 12.5px;
+      color: #475569;
+      font-weight: 500;
+    }
+    .pagination-nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .page-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 34px;
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    a.page-btn:hover {
+      background: #f0fdf4;
+      border-color: var(--g7);
+      color: var(--g7);
+    }
+    .page-btn.is-current {
+      background: var(--g7);
+      border-color: var(--g7);
+      color: #ffffff;
+      cursor: default;
+    }
+    .page-btn.is-disabled {
+      background: #f1f5f9;
+      border-color: #e2e8f0;
+      color: #94a3b8;
+      cursor: not-allowed;
+    }
+    .page-ellipsis {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 26px;
+      height: 34px;
+      color: #64748b;
+      font-weight: 700;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="container">
+      <div class="brand">
+        <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&K Logo">
+        <div>
+          <h1>Mirpur Citizen Portal</h1>
+          <p>Office of the Deputy Commissioner, Mirpur</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash">
+    {% include "staff/includes/admin_sidebar.html" %}
+
+    <main class="main">
+      <div class="audit-page-head">
+        <div>
+          <h2>Audit History</h2>
+          <p class="audit-page-sub">Chronological record of staff account lifecycle actions, role or jurisdiction updates, and password resets.</p>
+        </div>
+        <div class="audit-scope-pill">
+          <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+          Staff Account Lifecycle Log
+        </div>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="filter-card">
+        <form method="GET" action="{% url 'admin_audit' %}" id="audit-filter-form">
+          <div class="filter-grid">
+            <div class="filter-group">
+              <label for="event-select">Event</label>
+              <select id="event-select" name="event">
+                <option value="">All Events</option>
+                {% for val, label in event_choices %}
+                  <option value="{{ val }}" {% if filter_event == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div class="filter-group">
+              <label for="subject-input">Officer Name or CNIC</label>
+              <input
+                type="text"
+                id="subject-input"
+                name="subject"
+                value="{{ filter_subject }}"
+                placeholder="Name or CNIC (with or without hyphens)"
+              >
+            </div>
+
+            <div class="filter-group">
+              <label for="from-date-input">From Date (PKT)</label>
+              <input
+                type="date"
+                id="from-date-input"
+                name="from_date"
+                value="{{ filter_from_date }}"
+              >
+            </div>
+
+            <div class="filter-group">
+              <label for="to-date-input">To Date (PKT)</label>
+              <input
+                type="date"
+                id="to-date-input"
+                name="to_date"
+                value="{{ filter_to_date }}"
+              >
+            </div>
+
+            <div class="filter-actions">
+              <button type="submit" class="btn btn-filter">Apply Filters</button>
+              <a href="{% url 'admin_audit' %}" class="btn-clear">Clear Filters</a>
+            </div>
+          </div>
+          <div class="filter-hint">
+            Date filters use Pakistan Standard Time (Asia/Karachi) calendar boundaries and include the entire selected To Date.
+          </div>
+        </form>
+      </div>
+
+      {% if filter_error %}
+        <div class="filter-error-banner" role="alert">
+          {{ filter_error }}
+        </div>
+      {% endif %}
+
+      <div class="audit-summary-bar">
+        <div class="records-count-label" id="audit-showing-top">
+          Showing {{ showing_start }}–{{ showing_end }} of {{ total_records }} records
+        </div>
+        <div class="tz-note">All timestamps displayed in Pakistan Standard Time (PKT)</div>
+      </div>
+
+      <!-- Audit Log Table -->
+      <div class="card">
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th style="width:210px;">Timestamp</th>
+                <th style="width:180px;">Event</th>
+                <th>Target Officer</th>
+                <th>Action Details</th>
+                <th style="width:170px;">Performed By</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for log in logs %}
+                <tr>
+                  <td class="timestamp-col">
+                    <time datetime="{{ log.timestamp|date:'c' }}">{{ log.timestamp|date:"d M Y, h:i:s A" }} PKT</time>
+                  </td>
+                  <td>
+                    <span class="event-badge ev-{{ log.event }}">
+                      {{ log.get_event_display }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="target-name-row">
+                      <span>
+                        {% if log.subject_name_snapshot %}{{ log.subject_name_snapshot }}{% elif log.subject %}{{ log.subject.full_name }}{% else %}Unknown Officer{% endif %}
+                      </span>
+                      {% if not log.subject %}
+                        <span class="state-chip state-deleted">Deleted</span>
+                      {% elif log.subject.is_archived %}
+                        <span class="state-chip state-archived">Archived</span>
+                      {% endif %}
+                    </div>
+                    {% if log.subject_cnic_snapshot %}
+                      <div class="sub-meta">CNIC: {{ log.subject_cnic_snapshot }}</div>
+                    {% elif log.subject and log.subject.cnic %}
+                      <div class="sub-meta">CNIC: {{ log.subject.cnic }}</div>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if log.from_value or log.to_value %}
+                      <div class="change-diff">
+                        <span style="color:#b91c1c;">{{ log.from_value|default:"(none)" }}</span>
+                        <span style="color:var(--m);margin:0 4px;">&rarr;</span>
+                        <span style="color:#15803d;font-weight:600;">{{ log.to_value|default:"(none)" }}</span>
+                      </div>
+                    {% endif %}
+                    {% if log.note %}
+                      <div class="audit-note{% if log.from_value or log.to_value %} has-diff{% endif %}">
+                        {{ log.note }}
+                      </div>
+                    {% endif %}
+                    {% if not log.from_value and not log.to_value and not log.note %}
+                      <span style="color:var(--m);font-size:12px;">&mdash;</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <div style="font-weight:600;color:var(--t);font-size:12.5px;">
+                      {% if log.performed_by_name_snapshot %}{{ log.performed_by_name_snapshot }}{% elif log.performed_by %}{{ log.performed_by.full_name }}{% else %}System{% endif %}
+                    </div>
+                    {% if log.performed_by %}
+                      <div style="font-size:11px;color:var(--m);">{{ log.performed_by.get_role_display|default:log.performed_by.role }}</div>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="5" style="text-align:center;padding:48px 20px;color:var(--m);">
+                    <svg width="40" height="40" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="margin:0 auto 10px;display:block;opacity:0.4;" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                    No audit records match the selected filter criteria.
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Server-Side Pagination Footer -->
+        <div class="pagination-bar" aria-label="Audit history pagination">
+          <div class="pagination-info" id="audit-showing-bottom">
+            Showing {{ showing_start }}–{{ showing_end }} of {{ total_records }} records
+          </div>
+
+          <nav class="pagination-nav" aria-label="Page navigation">
+            {% if page_obj.has_previous %}
+              <a
+                class="page-btn"
+                href="?{% if filter_querystring %}{{ filter_querystring }}&amp;{% endif %}page={{ page_obj.previous_page_number }}"
+              >Previous</a>
+            {% else %}
+              <span class="page-btn is-disabled" aria-disabled="true">Previous</span>
+            {% endif %}
+
+            {% for p in elided_page_range %}
+              {% if p == ellipsis_symbol %}
+                <span class="page-ellipsis" aria-hidden="true">&hellip;</span>
+              {% elif p == page_obj.number %}
+                <span class="page-btn is-current" aria-current="page">{{ p }}</span>
+              {% else %}
+                <a
+                  class="page-btn"
+                  href="?{% if filter_querystring %}{{ filter_querystring }}&amp;{% endif %}page={{ p }}"
+                >{{ p }}</a>
+              {% endif %}
+            {% endfor %}
+
+            {% if page_obj.has_next %}
+              <a
+                class="page-btn"
+                href="?{% if filter_querystring %}{{ filter_querystring }}&amp;{% endif %}page={{ page_obj.next_page_number }}"
+              >Next</a>
+            {% else %}
+              <span class="page-btn is-disabled" aria-disabled="true">Next</span>
+            {% endif %}
+          </nav>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="copy">&copy; 2026 Office of the Deputy Commissioner Mirpur. All rights reserved. &bull; Super Admin Portal</div>
+    </div>
+  </footer>
+</body>
+</html>

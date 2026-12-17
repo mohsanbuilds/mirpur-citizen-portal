@@ -1,0 +1,369 @@
+{% extends 'citizen/base.html' %}
+{% load static %}
+
+{% block title %}Apply for Overseas NICOP Verification | Mirpur Citizen Portal{% endblock %}
+{% block citizen_header_subtitle %}Verified Citizen Account{% endblock %}
+
+{% block extra_css %}
+<style>
+  .ovs-form-card {
+    max-width: 860px;
+    background: var(--w);
+    border: 1px solid var(--b);
+    border-radius: var(--r);
+    padding: 28px;
+    box-shadow: var(--sh);
+  }
+  .form-error-banner {
+    background: #FEF2F2;
+    border: 1px solid #FCA5A5;
+    border-left: 4px solid var(--bad);
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin-bottom: 20px;
+    color: #991B1B;
+    font-size: 14px;
+  }
+  .service-unavailable-banner {
+    background: #FFFBEB;
+    border: 1px solid #FDE68A;
+    border-left: 4px solid #D97706;
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 20px;
+    color: #92400E;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .field-error {
+    color: var(--bad);
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: 4px;
+    display: block;
+  }
+  .conditional-field {
+    background: #F5FBF7;
+    border: 1px dashed var(--b);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-top: 10px;
+    margin-bottom: 16px;
+  }
+  .mode-options {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin: 8px 0 14px;
+  }
+  .mode-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border: 1px solid var(--b);
+    border-radius: 8px;
+    background: #F8FAFC;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13.5px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ovs-form-card">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:6px;">
+    <h2 style="margin:0; color:var(--g8); font-size:22px;">
+      {% if profile %}Resubmit Overseas NICOP Verification{% else %}Overseas NICOP Verification Application{% endif %}
+    </h2>
+    <span class="badge b-overseas">NICOP / Smart NICOP Only</span>
+  </div>
+  <p style="color:var(--m); font-size:14px; margin-bottom:14px; line-height:1.5;">
+    Submit your 13-digit NADRA NICOP / Smart NICOP for Super Administrator review. Passport verification is not part of Version 1. Existing complaint submissions remain available regardless of verification status.
+  </p>
+
+  {% if profile %}
+    <div style="margin-bottom:16px; padding:12px 15px; background:#F8FAFC; border:1px solid #CBD5E1; border-radius:8px; font-size:13px; color:#334155;">
+      <div><strong>Application Reference:</strong> {{ profile.application_ref }} &bull; <strong>Status:</strong> {{ status_meta.label }} &bull; <strong>Last Saved:</strong> {{ last_saved_at|date:"d M Y, h:i A" }} PKT</div>
+      {% if active_documents %}
+        <div style="margin-top:8px;">
+          <strong>Saved Server Documents (Preserved Until Safely Replaced):</strong>
+          <ul style="margin:6px 0 0 18px; padding:0;">
+            {% for sdoc in active_documents %}
+              <li>
+                {{ sdoc.get_document_side_display }} &mdash; {{ sdoc.original_filename }} ({{ sdoc.verified_content_type }}, {{ sdoc.file_size|filesizeformat }}, {{ sdoc.get_scan_status_display }})
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {% if not uploads_enabled or not scanner_ready %}
+    <div class="service-unavailable-banner" role="alert">
+      <strong>Identity-Document Uploads Temporarily Unavailable:</strong>
+      Identity-document uploads are temporarily unavailable because the required security scanning service is not ready. Please check back later.
+    </div>
+  {% endif %}
+
+  {% if submission_error %}
+    <div class="form-error-banner" role="alert">
+      <p style="margin:0;">{{ submission_error }}</p>
+    </div>
+  {% elif form.errors or form.non_field_errors %}
+    <div class="form-error-banner" role="alert">
+      {% for err in form.non_field_errors %}
+        <p style="margin:0 0 4px 0;">{{ err }}</p>
+      {% endfor %}
+      {% if not form.non_field_errors %}
+        <p style="margin:0;">Please correct the highlighted fields below and resubmit.</p>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <form method="POST" action="{% url 'overseas_verification_apply' %}" id="overseasVerificationForm" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+
+    <fieldset>
+      <legend>Authenticated Citizen Identity</legend>
+      <div class="form-row">
+        <div class="field">
+          <label for="id_applicant_name">Full Name</label>
+          <input
+            type="text"
+            name="applicant_name"
+            id="id_applicant_name"
+            class="auth-input"
+            value="{{ form.applicant_name.value|default:request.user.full_name }}"
+            readonly
+            aria-readonly="true"
+            style="background:#F8FAFC; color:#334155; font-weight:600; cursor:not-allowed;"
+          >
+          <small style="color:var(--m); font-size:12px; display:block; margin-top:4px;">
+            Locked to your authenticated citizen account.
+          </small>
+        </div>
+
+        <div class="field">
+          <label for="id_nicop_number">13-Digit NICOP / Smart NICOP Number <span style="color:var(--bad);">*</span></label>
+          <input
+            type="text"
+            name="nicop_number"
+            id="id_nicop_number"
+            class="auth-input"
+            value="{{ form.nicop_number.value|default:'' }}"
+            required
+            autocomplete="off"
+            placeholder="e.g. XXXXX-XXXXXXX-X"
+          >
+          <small style="color:var(--m); font-size:12px; display:block; margin-top:4px;">
+            Must match your registered citizen account ({{ masked_cnic }}). Passports are not accepted here.
+          </small>
+          {% if form.nicop_number.errors %}
+            <span class="field-error">{{ form.nicop_number.errors.0 }}</span>
+          {% endif %}
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Applicant-Declared Overseas Residence</legend>
+      <div class="form-row">
+        <div class="field">
+          <label for="id_declared_country">Country of Residence <span style="color:var(--bad);">*</span></label>
+          <select name="declared_country" id="id_declared_country" class="auth-input" required>
+            {% for value, label in form.fields.declared_country.choices %}
+              <option value="{{ value }}" {% if form.declared_country.value|stringformat:"s" == value|stringformat:"s" %}selected{% endif %}>
+                {{ label }}
+              </option>
+            {% endfor %}
+          </select>
+          {% if form.declared_country.errors %}
+            <span class="field-error">{{ form.declared_country.errors.0 }}</span>
+          {% endif %}
+        </div>
+
+        <div class="field">
+          <label for="id_declared_city">Current City <span style="color:var(--bad);">*</span></label>
+          <input
+            type="text"
+            name="declared_city"
+            id="id_declared_city"
+            class="auth-input"
+            value="{{ form.declared_city.value|default:'' }}"
+            required
+            placeholder="e.g. Birmingham, Dubai, Toronto"
+          >
+          {% if form.declared_city.errors %}
+            <span class="field-error">{{ form.declared_city.errors.0 }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="conditional-field" id="otherCountryWrapper" style="display:{% if form.declared_country.value == 'Other' or form.other_country.errors %}block{% else %}none{% endif %};">
+        <label for="id_other_country" style="color:var(--g9);">
+          Please specify your country of residence <span style="color:var(--bad);">*</span>
+        </label>
+        <input
+          type="text"
+          name="other_country"
+          id="id_other_country"
+          class="auth-input"
+          value="{{ form.other_country.value|default:'' }}"
+          placeholder="Enter country of residence"
+          {% if form.declared_country.value == 'Other' %}required aria-required="true"{% endif %}
+        >
+        {% if form.other_country.errors %}
+          <span class="field-error">{{ form.other_country.errors.0 }}</span>
+        {% endif %}
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>NICOP / Smart NICOP Document Upload</legend>
+      <p style="font-size:13px; color:var(--m); margin:0 0 8px 0;">
+        Choose one upload option: (A) separate front &amp; back images (JPEG/PNG, max 5 MB each), (B) one combined image showing both sides (JPEG/PNG, max 5 MB), or (C) one combined PDF containing both sides (PDF, max 10 MB).
+      </p>
+
+      <div class="mode-options" role="radiogroup" aria-label="Upload Method">
+        {% for choice_val, choice_label in form.fields.submission_mode.choices %}
+          <label class="mode-option">
+            <input
+              type="radio"
+              name="submission_mode"
+              value="{{ choice_val }}"
+              style="width:auto;"
+              {% if form.submission_mode.value|default:"FRONT_AND_BACK" == choice_val %}checked{% endif %}
+            >
+            <span>{{ choice_label }}</span>
+          </label>
+        {% endfor %}
+      </div>
+      {% if form.submission_mode.errors %}
+        <span class="field-error">{{ form.submission_mode.errors.0 }}</span>
+      {% endif %}
+
+      <div id="frontBackUploadGroup" class="form-row">
+        <div class="field">
+          <label for="id_nicop_front">NICOP Front Side (JPEG / PNG, max 5 MB)</label>
+          <input type="file" name="nicop_front" id="id_nicop_front" class="auth-file-input" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+          {% if form.nicop_front.errors %}
+            <span class="field-error">{{ form.nicop_front.errors.0 }}</span>
+          {% endif %}
+        </div>
+        <div class="field">
+          <label for="id_nicop_back">NICOP Back Side (JPEG / PNG, max 5 MB)</label>
+          <input type="file" name="nicop_back" id="id_nicop_back" class="auth-file-input" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+          {% if form.nicop_back.errors %}
+            <span class="field-error">{{ form.nicop_back.errors.0 }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div id="combinedImageUploadGroup" style="display:none;">
+        <div class="field">
+          <label for="id_combined_image">Combined NICOP Image (Both Sides, JPEG / PNG, max 5 MB)</label>
+          <input type="file" name="combined_image" id="id_combined_image" class="auth-file-input" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+          {% if form.combined_image.errors %}
+            <span class="field-error">{{ form.combined_image.errors.0 }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div id="combinedPdfUploadGroup" style="display:none;">
+        <div class="field">
+          <label for="id_combined_pdf">Combined NICOP PDF (Both Sides, max 10 MB)</label>
+          <input type="file" name="combined_pdf" id="id_combined_pdf" class="auth-file-input" accept=".pdf,application/pdf">
+          {% if form.combined_pdf.errors %}
+            <span class="field-error">{{ form.combined_pdf.errors.0 }}</span>
+          {% endif %}
+        </div>
+      </div>
+    </fieldset>
+
+    <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:18px;">
+      <button type="submit" name="intent" value="save_draft" class="btn btn-outline" style="min-width:160px;">
+        Save Draft
+      </button>
+      <button type="submit" name="intent" value="submit" class="btn" style="min-width:200px;" {% if not uploads_enabled or not scanner_ready %}disabled aria-disabled="true"{% endif %}>
+        {% if uploads_enabled and scanner_ready %}Submit for Verification{% else %}Uploads Unavailable{% endif %}
+      </button>
+      <a href="{% url 'overseas_verification_status' %}" class="btn btn-outline">Back to Verification Status</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const countrySelect = document.getElementById("id_declared_country");
+  const otherWrapper = document.getElementById("otherCountryWrapper");
+  const otherInput = document.getElementById("id_other_country");
+
+  function updateOtherCountry() {
+    if (!countrySelect || !otherWrapper || !otherInput) return;
+    const isOther = countrySelect.value === "Other";
+    otherWrapper.style.display = isOther ? "block" : "none";
+    otherInput.required = isOther;
+    if (isOther) {
+      otherInput.setAttribute("aria-required", "true");
+    } else {
+      otherInput.removeAttribute("aria-required");
+    }
+  }
+
+  if (countrySelect) {
+    countrySelect.addEventListener("change", function () {
+      if (countrySelect.value !== "Other" && otherInput) {
+        otherInput.value = "";
+      }
+      updateOtherCountry();
+    });
+  }
+  updateOtherCountry();
+
+  const modeRadios = document.querySelectorAll('input[name="submission_mode"]');
+  const frontBackGroup = document.getElementById("frontBackUploadGroup");
+  const combinedImageGroup = document.getElementById("combinedImageUploadGroup");
+  const combinedPdfGroup = document.getElementById("combinedPdfUploadGroup");
+  const frontInput = document.getElementById("id_nicop_front");
+  const backInput = document.getElementById("id_nicop_back");
+  const combinedImgInput = document.getElementById("id_combined_image");
+  const pdfInput = document.getElementById("id_combined_pdf");
+
+  function updateUploadMode() {
+    const selected = document.querySelector('input[name="submission_mode"]:checked');
+    const mode = selected ? selected.value : "FRONT_AND_BACK";
+    if (mode === "COMBINED_PDF") {
+      if (frontBackGroup) frontBackGroup.style.display = "none";
+      if (combinedImageGroup) combinedImageGroup.style.display = "none";
+      if (combinedPdfGroup) combinedPdfGroup.style.display = "block";
+      if (frontInput) frontInput.value = "";
+      if (backInput) backInput.value = "";
+      if (combinedImgInput) combinedImgInput.value = "";
+    } else if (mode === "COMBINED_IMAGE") {
+      if (frontBackGroup) frontBackGroup.style.display = "none";
+      if (combinedImageGroup) combinedImageGroup.style.display = "block";
+      if (combinedPdfGroup) combinedPdfGroup.style.display = "none";
+      if (frontInput) frontInput.value = "";
+      if (backInput) backInput.value = "";
+      if (pdfInput) pdfInput.value = "";
+    } else {
+      if (frontBackGroup) frontBackGroup.style.display = "grid";
+      if (combinedImageGroup) combinedImageGroup.style.display = "none";
+      if (combinedPdfGroup) combinedPdfGroup.style.display = "none";
+      if (combinedImgInput) combinedImgInput.value = "";
+      if (pdfInput) pdfInput.value = "";
+    }
+  }
+
+  modeRadios.forEach(function (radio) {
+    radio.addEventListener("change", updateUploadMode);
+  });
+  updateUploadMode();
+});
+</script>
+{% endblock %}

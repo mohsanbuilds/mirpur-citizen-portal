@@ -1,0 +1,266 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>District Complaints Dashboard | DC Administration | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=5.0">
+</head>
+<body>
+  {% include 'includes/dc_header.html' %}
+
+  <div class="dash">
+    {% include 'includes/dc_sidebar.html' %}
+
+    <main class="main">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+        <div>
+          <h2 style="margin:0 0 4px 0; color:var(--g8);">District Complaints Dashboard</h2>
+          <p style="margin:0; color:var(--m); font-size:13.5px;">Authoritative grievance overview and executive dispatch for District Mirpur.</p>
+        </div>
+      </div>
+
+      <!-- District Complaint Summary Cards (Exactly 5 cards in required order) -->
+      <div class="dc-summary-cards-grid" role="region" aria-label="District complaint workflow summary">
+        <a href="?stage=all" class="dc-stat-card {% if selected_stage == 'all' or not selected_stage %}is-active{% endif %}" id="cardTotal" title="Filter by all submitted complaints">
+          <div class="dc-stat-card__top">
+            <span class="dc-stat-card__label">Total Complaints</span>
+            <span class="dc-stat-card__icon" aria-hidden="true">
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+            </span>
+          </div>
+          <b class="dc-stat-card__number" id="dcCardTotal">{{ stats.total }}</b>
+        </a>
+
+        <a href="?stage=unassigned" class="dc-stat-card dc-stat-card--unassigned {% if selected_stage == 'unassigned' %}is-active{% endif %}" id="cardUnassigned" title="Filter by open complaints awaiting DC assignment">
+          <div class="dc-stat-card__top">
+            <span class="dc-stat-card__label">Unassigned</span>
+            <span class="dc-stat-card__icon" aria-hidden="true">
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </span>
+          </div>
+          <b class="dc-stat-card__number" id="dcCardUnassigned">{{ stats.unassigned }}</b>
+        </a>
+
+        <a href="?stage=pending_action" class="dc-stat-card dc-stat-card--pending {% if selected_stage == 'pending_action' %}is-active{% endif %}" id="cardPendingAction" title="Filter by complaints awaiting DC review or decision">
+          <div class="dc-stat-card__top">
+            <span class="dc-stat-card__label">Pending Action</span>
+            <span class="dc-stat-card__icon" aria-hidden="true">
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+            </span>
+          </div>
+          <b class="dc-stat-card__number" id="dcCardPendingAction">{{ stats.pending_action }}</b>
+        </a>
+
+        <a href="?stage=in_progress" class="dc-stat-card dc-stat-card--progress {% if selected_stage == 'in_progress' %}is-active{% endif %}" id="cardInProgress" title="Filter by complaints currently with AC or Tehsildar">
+          <div class="dc-stat-card__top">
+            <span class="dc-stat-card__label">In Progress</span>
+            <span class="dc-stat-card__icon" aria-hidden="true">
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </span>
+          </div>
+          <b class="dc-stat-card__number" id="dcCardInProgress">{{ stats.in_progress }}</b>
+        </a>
+
+        <a href="?stage=officially_resolved" class="dc-stat-card dc-stat-card--resolved {% if selected_stage == 'officially_resolved' %}is-active{% endif %}" id="cardResolved" title="Filter by DC-approved resolved cases">
+          <div class="dc-stat-card__top">
+            <span class="dc-stat-card__label">Officially Resolved</span>
+            <span class="dc-stat-card__icon" aria-hidden="true">
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </span>
+          </div>
+          <b class="dc-stat-card__number" id="dcCardOfficiallyResolved">{{ stats.officially_resolved }}</b>
+        </a>
+      </div>
+
+      {% if messages %}
+        {% for message in messages %}
+          <div class="note" style="margin-bottom:16px;">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+
+      <!-- Complaints Table Toolbar with Compact Status & Channel Filters -->
+      <div class="dc-table-toolbar">
+        <div class="dc-table-toolbar__title">
+          <h3 style="margin:0; font-size:16px; font-weight:700; color:var(--g8);">Complaints Register</h3>
+          {% if selected_stage and selected_stage != 'all' %}
+            <span class="dc-filter-active-pill">
+              Filtered: {{ selected_stage_title }}
+            </span>
+          {% endif %}
+          {% if selected_channel == 'overseas' %}
+            <span class="badge b-overseas" style="font-size:12px;">Overseas Only ({{ overseas_count }})</span>
+          {% elif selected_channel == 'standard' %}
+            <span class="dc-filter-active-pill">Standard Only</span>
+          {% endif %}
+        </div>
+        <form method="GET" action="" class="dc-compact-filter-form">
+          <label for="channelSelect" class="dc-compact-filter-label">Source:</label>
+          <select id="channelSelect" name="channel" onchange="this.form.submit()" class="dc-compact-select" aria-label="Filter complaints by channel">
+            <option value="all" {% if selected_channel == 'all' or not selected_channel %}selected{% endif %}>All Sources ({{ stats.total }})</option>
+            <option value="overseas" {% if selected_channel == 'overseas' %}selected{% endif %}>Overseas ({{ overseas_count }})</option>
+            <option value="standard" {% if selected_channel == 'standard' %}selected{% endif %}>Standard</option>
+          </select>
+          <label for="stageSelect" class="dc-compact-filter-label">Stage:</label>
+          <select id="stageSelect" name="stage" onchange="this.form.submit()" class="dc-compact-select" aria-label="Filter complaints by stage">
+            <option value="all" {% if selected_stage == 'all' or not selected_stage %}selected{% endif %}>All Complaints ({{ stats.total }})</option>
+            <option value="unassigned" {% if selected_stage == 'unassigned' %}selected{% endif %}>Unassigned ({{ stats.unassigned }})</option>
+            <option value="pending_action" {% if selected_stage == 'pending_action' %}selected{% endif %}>Pending Action ({{ stats.pending_action }})</option>
+            <option value="in_progress" {% if selected_stage == 'in_progress' %}selected{% endif %}>In Progress ({{ stats.in_progress }})</option>
+            <option value="officially_resolved" {% if selected_stage == 'officially_resolved' %}selected{% endif %}>Officially Resolved ({{ stats.officially_resolved }})</option>
+            <option value="rejected" {% if selected_stage == 'rejected' %}selected{% endif %}>Rejected / Closed ({{ stats.rejected }})</option>
+          </select>
+          {% if selected_stage and selected_stage != 'all' or selected_channel and selected_channel != 'all' %}
+            <a href="?stage=all&channel=all" class="dc-compact-reset" title="Reset filters to all complaints">&times; Reset</a>
+          {% endif %}
+        </form>
+      </div>
+
+      <!-- Complaints Management Table -->
+      <div class="table-wrap">
+        <table class="dc-table" aria-label="Complaints register">
+          <thead>
+            <tr>
+              <th scope="col" style="width:130px;">Received</th>
+              <th scope="col">Subject &amp; Category</th>
+              <th scope="col" style="width:190px;">Applicant</th>
+              <th scope="col" style="width:190px;">Current Handling</th>
+              <th scope="col" style="width:190px;">Stage</th>
+              <th scope="col" style="width:140px; text-align:center;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if complaints %}
+              {% for c in complaints %}
+                <tr>
+                  <td>
+                    <strong style="color:var(--t); font-size:13px;">{{ c.created_at|date:"d M Y" }}</strong><br>
+                    <small style="color:var(--m); font-size:11.5px;">{{ c.created_at|date:"h:i A" }} PKT</small>
+                  </td>
+                  <td>
+                    <div style="font-weight:700; color:var(--g8); font-size:14px; margin-bottom:3px;">
+                      {{ c.subject }}
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                      <span class="case-ref-tag">{{ c.reference_no }}</span>
+                      {% if c.is_overseas %}
+                        <span class="badge b-overseas" style="font-size:11px; font-weight:700;">
+                          Overseas{% if c.overseas_info %} &bull; {{ c.overseas_info.country }}{% endif %}
+                        </span>
+                      {% endif %}
+                      <span class="badge" style="background:#E2E8F0; color:#334155; font-size:11px;">
+                        {{ c.get_category_display }}
+                      </span>
+                      {% if c.tehsil %}
+                        <small style="color:var(--m); font-size:11.5px;">&bull; Tehsil {{ c.get_tehsil_display }}</small>
+                      {% endif %}
+                    </div>
+                  </td>
+                  <td>
+                    {% if c.is_overseas and c.overseas_info %}
+                      <strong style="color:var(--t); font-size:13.5px;">{{ c.overseas_info.applicant_name }}</strong><br>
+                      <small style="color:#0e7490; font-size:11.5px; font-weight:600;">{{ c.overseas_info.country }}{% if c.overseas_info.city %} ({{ c.overseas_info.city }}){% endif %}</small><br>
+                      <small style="color:var(--m); font-size:11.5px;">{{ c.overseas_info.nicop_passport_no }}</small>
+                    {% else %}
+                      <strong style="color:var(--t); font-size:13.5px;">{{ c.citizen.full_name }}</strong><br>
+                      <small style="color:var(--m); font-size:12px;">{{ c.citizen.formatted_cnic|default:c.citizen.cnic }}</small>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <div class="handler-chip" title="Current operational office / handler">
+                      {% if c.is_officially_resolved %}
+                        <span style="color:#166534; font-weight:600;">Resolved (Closed)</span>
+                      {% elif c.status == 'REJECTED' %}
+                        <span style="color:#991b1b; font-weight:600;">Rejected (Closed)</span>
+                      {% elif not c.has_dc_assignment or c.dc_workflow_group == 'unassigned' %}
+                        <span style="color:#b45309; font-weight:600;">Awaiting DC Assignment</span>
+                      {% elif c.dc_workflow_group == 'pending_action' %}
+                        <span style="color:var(--g8); font-weight:700;">Office of the DC</span>
+                      {% elif c.assigned_tehsildar %}
+                        <span>{{ c.assigned_tehsildar.full_name }} (Tehsildar)</span>
+                      {% elif c.assignment_route == 'AC' and c.ac %}
+                        <span>AC {{ c.ac.name }}</span>
+                      {% elif c.assigned_ac %}
+                        <span>{{ c.assigned_ac.full_name }} (AC)</span>
+                      {% else %}
+                        <span>Office of the DC</span>
+                      {% endif %}
+                    </div>
+                  </td>
+                  <td>
+                    <span class="badge {{ c.dc_stage_badge_class }}">
+                      {{ c.dc_stage_display }}
+                    </span>
+                  </td>
+                  <td style="text-align:center;">
+                    <a href="{% url 'dc_complaint_detail' c.id %}" class="btn btn-sm" style="text-decoration:none; background:var(--g7); color:#fff; padding:6px 14px; font-weight:600; border-radius:6px; display:inline-block;">
+                      View Complaint
+                    </a>
+                  </td>
+                </tr>
+              {% endfor %}
+            {% else %}
+              <tr>
+                <td colspan="6" style="text-align:center; padding:44px 20px; color:var(--m);">
+                  <div style="font-size:26px; margin-bottom:8px;" aria-hidden="true">&#128203;</div>
+                  <strong style="font-size:15px; color:var(--t); display:block; margin-bottom:4px;">No complaints found</strong>
+                  <p style="margin:0; font-size:13.5px;">No complaints match the criteria for <strong>{{ selected_stage_title }}</strong>.</p>
+                  {% if selected_stage != 'all' and selected_stage %}
+                    <div style="margin-top:12px;">
+                      <a href="?stage=all" class="btn btn-sm btn-outline">View all complaints</a>
+                    </div>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endif %}
+          </tbody>
+        </table>
+
+        <!-- Server-side Pagination Bar -->
+        {% if page_obj.has_other_pages %}
+          <div class="dc-pagination-bar" role="navigation" aria-label="Complaints pagination">
+            <div>
+              Showing complaints <strong>{{ page_obj.start_index }}</strong> to <strong>{{ page_obj.end_index }}</strong> of <strong>{{ page_obj.paginator.count }}</strong>
+            </div>
+            <div class="dc-pagination-controls">
+              {% if page_obj.has_previous %}
+                <a href="?stage={{ selected_stage }}{% if selected_channel != 'all' %}&channel={{ selected_channel }}{% endif %}&page={{ page_obj.previous_page_number }}" class="btn btn-sm btn-outline" style="padding:4px 10px;">
+                  &larr; Previous
+                </a>
+              {% endif %}
+
+              <span style="padding:4px 8px; font-weight:600;">
+                Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+              </span>
+
+              {% if page_obj.has_next %}
+                <a href="?stage={{ selected_stage }}{% if selected_channel != 'all' %}&channel={{ selected_channel }}{% endif %}&page={{ page_obj.next_page_number }}" class="btn btn-sm btn-outline" style="padding:4px 10px;">
+                  Next &rarr;
+                </a>
+              {% endif %}
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="copy">&copy; 2026 Office of the Deputy Commissioner Mirpur. All rights reserved. &bull; Official Staff Portal</div>
+    </div>
+  </footer>
+</body>
+</html>

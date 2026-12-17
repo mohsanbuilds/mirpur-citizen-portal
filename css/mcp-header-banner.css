@@ -1,0 +1,939 @@
+/* ==========================================================================
+   Mirpur Citizen Portal - Public Header & Main Banner Styles
+   Strictly scoped under .mcp-* to preserve auth and dashboard styling.
+   Zero CDN dependencies - fully operational offline.
+   ========================================================================== */
+
+:root {
+  --mcp-g-darkest: #072614;
+  --mcp-g-deep: #0b3d1f;
+  --mcp-g-primary: #0f5a2c;
+  --mcp-g-medium: #14703a;
+  --mcp-g-accent: #1b8a48;
+  --mcp-g-light: #e8f5ec;
+  --mcp-g-surface: #f5fbf7;
+  --mcp-gold: #d4a017;
+  --mcp-gold-light: #f7df8f;
+  --mcp-white: #ffffff;
+  --mcp-text-dark: #112216;
+  --mcp-text-muted: #536b5b;
+  --mcp-border-light: #d6e8dc;
+  --mcp-radius-sm: 6px;
+  --mcp-radius-md: 10px;
+  --mcp-radius-lg: 14px;
+  --mcp-shadow-card: 0 10px 30px rgba(7, 38, 20, 0.22);
+}
+
+/* --------------------------------------------------------------------------
+   1. TOP UTILITY STRIPE
+   -------------------------------------------------------------------------- */
+.mcp-topbar {
+  background: var(--mcp-g-darkest);
+  color: #cfead5;
+  font-size: 13px;
+  border-bottom: 1px solid rgba(212, 160, 23, 0.25);
+  padding: 7px 0;
+  line-height: 1.4;
+}
+
+.mcp-topbar-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.mcp-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+}
+
+.mcp-topbar-badge {
+  display: inline-block;
+  background: rgba(212, 160, 23, 0.22);
+  color: var(--mcp-gold-light);
+  border: 1px solid rgba(212, 160, 23, 0.45);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.mcp-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 12.5px;
+}
+
+.mcp-topbar-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #e2f4e6;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.mcp-topbar-item:hover {
+  color: var(--mcp-gold-light);
+}
+
+.mcp-topbar-item svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+  opacity: 0.85;
+}
+
+/* --------------------------------------------------------------------------
+   2. MAIN BRAND HEADER
+   -------------------------------------------------------------------------- */
+.mcp-header-wrap {
+  background: var(--mcp-white);
+  border-bottom: 1px solid var(--mcp-border-light);
+  box-shadow: 0 4px 14px rgba(11, 61, 31, 0.05);
+  position: relative;
+  z-index: 40;
+}
+
+.mcp-header-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* Brand Identity */
+.mcp-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-decoration: none;
+}
+
+.mcp-brand-logos {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.mcp-logo-img {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.08));
+}
+
+.mcp-brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.mcp-brand-title {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--mcp-g-deep);
+  line-height: 1.15;
+  letter-spacing: -0.3px;
+  margin: 0;
+}
+
+.mcp-brand-sub {
+  font-size: 13px;
+  color: var(--mcp-text-muted);
+  font-weight: 500;
+  margin: 2px 0 0;
+}
+
+.mcp-brand-urdu {
+  font-size: 13px;
+  color: var(--mcp-g-primary);
+  font-weight: 600;
+  direction: rtl;
+  margin-top: 1px;
+}
+
+/* Right Header Auth Actions */
+.mcp-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Clean Government Buttons */
+.mcp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 9px 18px;
+  border-radius: var(--mcp-radius-sm);
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.2s ease-in-out;
+  line-height: 1.25;
+  font-family: inherit;
+  border: 1.5px solid transparent;
+  white-space: nowrap;
+}
+
+.mcp-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+
+.mcp-btn-signin {
+  color: var(--mcp-g-deep);
+  background: var(--mcp-white);
+  border-color: var(--mcp-g-medium);
+}
+
+.mcp-btn-signin:hover,
+.mcp-btn-signin:focus-visible {
+  background: var(--mcp-g-light);
+  color: var(--mcp-g-darkest);
+  border-color: var(--mcp-g-deep);
+  box-shadow: 0 2px 8px rgba(15, 90, 44, 0.15);
+}
+
+.mcp-btn-signup {
+  color: var(--mcp-white);
+  background: var(--mcp-g-primary);
+  border-color: var(--mcp-g-primary);
+}
+
+.mcp-btn-signup:hover,
+.mcp-btn-signup:focus-visible {
+  background: var(--mcp-g-deep);
+  border-color: var(--mcp-g-deep);
+  box-shadow: 0 4px 12px rgba(11, 61, 31, 0.25);
+  transform: translateY(-1px);
+}
+
+.mcp-btn-dashboard {
+  color: var(--mcp-white);
+  background: var(--mcp-g-deep);
+  border-color: var(--mcp-gold);
+  font-weight: 700;
+}
+
+.mcp-btn-dashboard:hover,
+.mcp-btn-dashboard:focus-visible {
+  background: var(--mcp-g-darkest);
+  box-shadow: 0 4px 14px rgba(7, 38, 20, 0.3);
+  transform: translateY(-1px);
+}
+
+.mcp-btn-signout {
+  color: #8b1e15;
+  background: #fdf2f2;
+  border-color: #f8c8c6;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+.mcp-btn-signout:hover,
+.mcp-btn-signout:focus-visible {
+  background: #fce8e6;
+  border-color: #e53e3e;
+  color: #721c24;
+}
+
+.mcp-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  background: var(--mcp-g-light);
+  border: 1px solid var(--mcp-border-light);
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mcp-g-deep);
+}
+
+.mcp-user-pill svg {
+  width: 14px;
+  height: 14px;
+  fill: var(--mcp-g-primary);
+}
+
+/* --------------------------------------------------------------------------
+   3. PRIMARY NAVIGATION BAR
+   -------------------------------------------------------------------------- */
+.mcp-navbar {
+  background: var(--mcp-g-primary);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 3px solid var(--mcp-gold);
+  position: relative;
+  z-index: 30;
+}
+
+.mcp-navbar-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mcp-nav-list {
+  display: flex;
+  align-items: center;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex-wrap: wrap;
+}
+
+.mcp-nav-item a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 13px 18px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--mcp-white);
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -3px;
+  transition: all 0.2s ease;
+}
+
+.mcp-nav-item a:hover,
+.mcp-nav-item a:focus-visible {
+  background: rgba(7, 38, 20, 0.35);
+  color: var(--mcp-gold-light);
+}
+
+.mcp-nav-item a.active {
+  background: var(--mcp-g-deep);
+  color: var(--mcp-white);
+  border-bottom-color: var(--mcp-gold-light);
+}
+
+/* Mobile Toggle Button */
+.mcp-nav-toggle {
+  display: none;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: var(--mcp-radius-sm);
+  color: var(--mcp-white);
+  padding: 8px 12px;
+  font-size: 14px;
+  cursor: pointer;
+  align-items: center;
+  gap: 6px;
+  font-family: inherit;
+  font-weight: 600;
+}
+
+.mcp-nav-toggle:focus-visible {
+  outline: 2px solid var(--mcp-gold-light);
+}
+
+/* --------------------------------------------------------------------------
+   4. MAIN BANNER / IMAGE SLIDER
+   -------------------------------------------------------------------------- */
+.mcp-banner-wrapper {
+  position: relative;
+  width: 100%;
+  /* Approximately 40% desktop viewport height with safe bounds */
+  height: clamp(380px, 40vh, 480px);
+  min-height: 380px;
+  background: var(--mcp-g-darkest);
+  overflow: hidden;
+  color: var(--mcp-white);
+  box-shadow: 0 8px 24px rgba(7, 38, 20, 0.18);
+}
+
+/* Slider Track / Container */
+.mcp-slider {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* Individual Slides: Fade Transition */
+.mcp-slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.65s ease-in-out, visibility 0.65s ease-in-out;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-size: cover;
+  background-position: center;
+}
+
+.mcp-slide.active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  z-index: 2;
+}
+
+/* Slide 1 Background (DC Message) */
+.mcp-slide-dc {
+  background: radial-gradient(circle at 75% 45%, rgba(20, 112, 58, 0.45) 0%, rgba(7, 38, 20, 0.94) 70%),
+              linear-gradient(135deg, #072614 0%, #0b3d1f 50%, #0f5a2c 100%);
+}
+
+/* Slide 2 Background (PM Message) */
+.mcp-slide-pm {
+  background: radial-gradient(circle at 75% 45%, rgba(27, 138, 72, 0.45) 0%, rgba(4, 26, 14, 0.95) 70%),
+              linear-gradient(135deg, #041a0e 0%, #08381c 50%, #0f5a2c 100%);
+}
+
+/* Slide 3 Background (Official Announcements) */
+.mcp-slide-ann {
+  background: radial-gradient(circle at 75% 45%, rgba(212, 160, 23, 0.22) 0%, rgba(7, 38, 20, 0.94) 70%),
+              linear-gradient(135deg, #052110 0%, #0b3d1f 55%, #14703a 100%);
+}
+
+/* Subtle decorative pattern overlay */
+.mcp-slide::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 24px 24px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Slide Content Layout */
+.mcp-slide-container {
+  position: relative;
+  z-index: 3;
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 24px;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1.25fr 0.85fr;
+  align-items: center;
+  gap: 36px;
+  box-sizing: border-box;
+}
+
+/* Left Column: Restrained Text Panel */
+.mcp-slide-textpanel {
+  background: rgba(7, 38, 20, 0.82);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-left: 4px solid var(--mcp-gold);
+  border-radius: var(--mcp-radius-md);
+  padding: 24px 28px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  max-width: 620px;
+}
+
+.mcp-slide-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(212, 160, 23, 0.18);
+  border: 1px solid rgba(212, 160, 23, 0.4);
+  color: var(--mcp-gold-light);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  margin-bottom: 10px;
+}
+
+.mcp-slide-badge svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.mcp-slide-title {
+  font-size: 27px;
+  font-weight: 800;
+  color: var(--mcp-white);
+  line-height: 1.2;
+  margin: 0 0 6px 0;
+  letter-spacing: -0.2px;
+}
+
+.mcp-slide-subtitle {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--mcp-gold-light);
+  margin: 0 0 12px 0;
+  letter-spacing: 0.3px;
+}
+
+.mcp-slide-desc {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #e2f2e6;
+  margin: 0 0 18px 0;
+  opacity: 0.95;
+}
+
+/* Call to Action Buttons inside Slide Textpanel */
+.mcp-slide-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mcp-banner-btn-primary {
+  background: var(--mcp-gold);
+  color: var(--mcp-g-darkest);
+  border-color: var(--mcp-gold);
+  font-weight: 700;
+}
+
+.mcp-banner-btn-primary:hover,
+.mcp-banner-btn-primary:focus-visible {
+  background: #deb22c;
+  color: #000;
+  box-shadow: 0 4px 14px rgba(212, 160, 23, 0.4);
+  transform: translateY(-1px);
+}
+
+.mcp-banner-btn-outline {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--mcp-white);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.mcp-banner-btn-outline:hover,
+.mcp-banner-btn-outline:focus-visible {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: var(--mcp-white);
+  color: var(--mcp-white);
+  transform: translateY(-1px);
+}
+
+/* Right Column: Portrait / Graphic Showcase */
+.mcp-slide-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.mcp-portrait-card {
+  position: relative;
+  /* Respect portrait aspect ratio: 3:4 / 4:5, never distorted */
+  height: clamp(260px, 32vh, 340px);
+  max-width: 280px;
+  width: 100%;
+  border-radius: var(--mcp-radius-md);
+  overflow: hidden;
+  box-shadow: var(--mcp-shadow-card);
+  border: 2px solid rgba(212, 160, 23, 0.55);
+  background: var(--mcp-g-darkest);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.3s ease;
+}
+
+.mcp-portrait-card:hover {
+  transform: scale(1.02);
+}
+
+.mcp-portrait-card img {
+  width: 100%;
+  height: 100%;
+  /* Face always fully visible, proportions preserved */
+  object-fit: contain;
+  object-position: center top;
+  display: block;
+}
+
+/* For announcements graphic */
+.mcp-graphic-card {
+  position: relative;
+  height: clamp(220px, 28vh, 290px);
+  max-width: 380px;
+  width: 100%;
+  border-radius: var(--mcp-radius-md);
+  overflow: hidden;
+  box-shadow: var(--mcp-shadow-card);
+  border: 2px solid rgba(212, 160, 23, 0.55);
+  background: var(--mcp-g-darkest);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mcp-graphic-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+  display: block;
+}
+
+/* --------------------------------------------------------------------------
+   5. SLIDER CONTROLS (Arrows, Dots, Play/Pause)
+   -------------------------------------------------------------------------- */
+/* Arrows */
+.mcp-slider-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(7, 38, 20, 0.75);
+  backdrop-filter: blur(4px);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  color: var(--mcp-white);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.mcp-slider-arrow:hover,
+.mcp-slider-arrow:focus-visible {
+  background: var(--mcp-g-primary);
+  border-color: var(--mcp-gold);
+  color: var(--mcp-gold-light);
+  box-shadow: 0 0 12px rgba(212, 160, 23, 0.4);
+  transform: translateY(-50%) scale(1.08);
+}
+
+.mcp-slider-arrow:focus-visible {
+  outline: 2px solid var(--mcp-gold);
+  outline-offset: 2px;
+}
+
+.mcp-slider-arrow svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.mcp-slider-prev {
+  left: 20px;
+}
+
+.mcp-slider-next {
+  right: 20px;
+}
+
+/* Bottom Control Strip (Indicators & Pause/Play) */
+.mcp-slider-controls {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: rgba(7, 38, 20, 0.82);
+  backdrop-filter: blur(6px);
+  padding: 6px 14px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+/* Slide Indicators / Dots */
+.mcp-slider-dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mcp-slider-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.35);
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.25s ease;
+  min-width: 24px;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mcp-slider-dot::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.4);
+  transition: all 0.25s ease;
+}
+
+.mcp-slider-dot:hover::before {
+  background: var(--mcp-gold-light);
+}
+
+.mcp-slider-dot.active::before {
+  background: var(--mcp-gold);
+  width: 22px;
+  border-radius: 6px;
+  box-shadow: 0 0 8px rgba(212, 160, 23, 0.6);
+}
+
+.mcp-slider-dot:focus-visible {
+  outline: 2px solid var(--mcp-gold);
+  outline-offset: 2px;
+}
+
+/* Pause / Play Button */
+.mcp-slider-playpause {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  color: var(--mcp-white);
+  cursor: pointer;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: all 0.2s ease;
+}
+
+.mcp-slider-playpause:hover,
+.mcp-slider-playpause:focus-visible {
+  border-color: var(--mcp-gold);
+  color: var(--mcp-gold-light);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.mcp-slider-playpause:focus-visible {
+  outline: 2px solid var(--mcp-gold);
+  outline-offset: 2px;
+}
+
+.mcp-slider-playpause svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+
+/* --------------------------------------------------------------------------
+   6. RESPONSIVE ADJUSTMENTS & ACCESSIBILITY
+   -------------------------------------------------------------------------- */
+@media (max-width: 960px) {
+  .mcp-header-inner {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+
+  .mcp-brand-group {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  .mcp-header-actions {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    padding-top: 6px;
+    border-top: 1px solid var(--mcp-border-light);
+  }
+
+  .mcp-banner-wrapper {
+    height: auto;
+    min-height: 560px;
+  }
+
+  .mcp-slide {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+  }
+
+  .mcp-slide.active {
+    position: relative;
+    height: auto;
+  }
+
+  .mcp-slide-container {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 24px 20px 72px;
+    text-align: center;
+    height: auto;
+  }
+
+  .mcp-slide-textpanel {
+    max-width: 100%;
+    text-align: left;
+    padding: 18px 20px;
+  }
+
+  .mcp-slide-visual {
+    justify-content: center;
+    order: -1; /* Show official portrait above text on mobile */
+    height: auto;
+  }
+
+  .mcp-portrait-card {
+    height: 155px;
+    max-width: 125px;
+  }
+
+  .mcp-graphic-card {
+    height: 135px;
+    max-width: 240px;
+  }
+
+  .mcp-slide-title {
+    font-size: 21px;
+  }
+
+  .mcp-slide-desc {
+    font-size: 13.5px;
+    line-height: 1.5;
+    margin-bottom: 16px;
+  }
+
+  .mcp-slider-controls {
+    bottom: 16px;
+  }
+
+  .mcp-slider-arrow {
+    width: 38px;
+    height: 38px;
+    top: 40%;
+  }
+
+  .mcp-slider-prev {
+    left: 6px;
+  }
+
+  .mcp-slider-next {
+    right: 6px;
+  }
+}
+
+@media (max-width: 720px) {
+  .mcp-topbar-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .mcp-brand-title {
+    font-size: 18px;
+  }
+
+  .mcp-brand-sub, .mcp-brand-urdu {
+    font-size: 11.5px;
+  }
+
+  .mcp-logo-img {
+    width: 44px;
+    height: 44px;
+  }
+
+  .mcp-nav-list {
+    display: none;
+    width: 100%;
+    flex-direction: column;
+    background: var(--mcp-g-deep);
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .mcp-nav-list.mcp-nav-open {
+    display: flex;
+  }
+
+  .mcp-nav-item a {
+    width: 100%;
+    padding: 12px 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .mcp-nav-toggle {
+    display: inline-flex;
+    margin: 8px 0;
+  }
+
+  .mcp-slide-container {
+    padding: 20px 14px 74px;
+  }
+
+  .mcp-portrait-card {
+    height: 140px;
+    max-width: 112px;
+  }
+
+  .mcp-graphic-card {
+    height: 120px;
+    max-width: 200px;
+  }
+
+  .mcp-slide-title {
+    font-size: 18.5px;
+  }
+
+  .mcp-slide-subtitle {
+    font-size: 13px;
+  }
+
+  .mcp-slide-desc {
+    font-size: 13px;
+  }
+
+  .mcp-slide-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .mcp-slide-actions .mcp-btn {
+    width: 100%;
+  }
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .mcp-slide {
+    transition: none !important;
+  }
+
+  .mcp-btn,
+  .mcp-slider-arrow,
+  .mcp-portrait-card {
+    transition: none !important;
+  }
+}

@@ -1,0 +1,243 @@
+{% extends 'citizen/base.html' %}
+{% load static %}
+
+{% block title %}Overseas NICOP Verification | Mirpur Citizen Portal{% endblock %}
+{% block citizen_header_subtitle %}Verified Citizen Account{% endblock %}
+
+{% block extra_css %}
+<style>
+  .ovs-card {
+    max-width: 880px;
+    background: var(--w);
+    border: 1px solid var(--b);
+    border-radius: var(--r);
+    padding: 26px 28px;
+    box-shadow: var(--sh);
+    margin-bottom: 20px;
+  }
+  .ovs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px 24px;
+    margin-top: 16px;
+  }
+  .ovs-label {
+    display: block;
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.45px;
+    color: var(--m);
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .ovs-val {
+    color: var(--t);
+    font-size: 14.5px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .ovs-banner-warn {
+    background: #FFFBEB;
+    border: 1px solid #FDE68A;
+    border-left: 4px solid #D97706;
+    border-radius: 8px;
+    padding: 13px 16px;
+    color: #92400E;
+    font-size: 13.5px;
+    line-height: 1.55;
+    margin-bottom: 18px;
+  }
+  .ovs-banner-bad {
+    background: #FEF2F2;
+    border: 1px solid #FCA5A5;
+    border-left: 4px solid var(--bad);
+    border-radius: 8px;
+    padding: 13px 16px;
+    color: #991B1B;
+    font-size: 13.5px;
+    line-height: 1.55;
+    margin-top: 16px;
+  }
+  .ovs-status-badge {
+    font-size: 12.5px;
+    padding: 5px 12px;
+  }
+  .ovs-badge-neutral {
+    background: #F1F5F9;
+    color: #334155;
+    border: 1px solid #CBD5E1;
+  }
+  .ovs-badge-draft {
+    background: #E2E8F0;
+    color: #1E293B;
+    border: 1px solid #94A3B8;
+  }
+  .ovs-badge-warn {
+    background: #FEF3C7;
+    color: #92400E;
+    border: 1px solid #FDE68A;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ovs-card">
+  <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:10px;">
+    <div>
+      <h2 style="margin:0 0 4px 0; color:var(--g8); font-size:22px;">Overseas NICOP Verification</h2>
+      <p style="margin:0; color:var(--m); font-size:14px;">
+        Version 1 verification supports 13-digit NADRA NICOP / Smart NICOP documents reviewed by the Super Administrator.
+      </p>
+    </div>
+    <span class="{{ status_meta.badge_class }}">
+      {{ status_meta.label }}
+    </span>
+  </div>
+
+  {% if messages %}
+    {% for message in messages %}
+      <div class="note {% if message.tags == 'success' %}note-success{% endif %}" style="margin:14px 0;">
+        {{ message }}
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  {% if not uploads_enabled or not scanner_ready %}
+    <div class="ovs-banner-warn" role="status">
+      <strong>Document Uploads Temporarily Unavailable:</strong>
+      Identity-document uploads are temporarily unavailable because the required security scanning service is not ready. You can still view your status and continue submitting complaints normally.
+    </div>
+  {% endif %}
+
+  <div class="note" style="margin-top:12px;">
+    {{ status_meta.guidance }}
+  </div>
+
+  <div class="ovs-grid">
+    <div>
+      <span class="ovs-label">Applicant Full Name</span>
+      <span class="ovs-val">{{ request.user.full_name }}</span>
+    </div>
+    <div>
+      <span class="ovs-label">Account CNIC / NICOP (Masked)</span>
+      <span class="ovs-val">{{ masked_cnic }}</span>
+    </div>
+    {% if profile %}
+      <div>
+        <span class="ovs-label">Application Reference</span>
+        <span class="ovs-val">{{ profile.application_ref }}</span>
+      </div>
+      <div>
+        <span class="ovs-label">Current Status</span>
+        <span class="ovs-val">{{ status_meta.label }}</span>
+      </div>
+      <div>
+        <span class="ovs-label">Declared Country</span>
+        <span class="ovs-val">{{ profile.declared_country }}</span>
+      </div>
+      <div>
+        <span class="ovs-label">Declared City</span>
+        <span class="ovs-val">{{ profile.declared_city }}</span>
+      </div>
+      <div>
+        <span class="ovs-label">Last Saved</span>
+        <span class="ovs-val">{{ profile.updated_at|date:"d M Y, h:i A" }} PKT</span>
+      </div>
+      <div>
+        <span class="ovs-label">Submitted On</span>
+        <span class="ovs-val">
+          {% if profile.submitted_at %}
+            {{ profile.submitted_at|date:"d M Y, h:i A" }} PKT
+          {% else %}
+            Not submitted (Draft)
+          {% endif %}
+        </span>
+      </div>
+      <div>
+        <span class="ovs-label">Upload Method</span>
+        <span class="ovs-val">{{ profile.get_submission_mode_display }}</span>
+      </div>
+    {% endif %}
+  </div>
+
+  {% if profile and profile.public_rejection_reason and profile.status in 'MORE_INFO_REQUIRED REJECTED' %}
+    <div class="ovs-banner-bad">
+      <strong>Reviewer Feedback:</strong>
+      <div style="margin-top:4px; white-space:pre-wrap;">{{ profile.public_rejection_reason }}</div>
+    </div>
+  {% endif %}
+
+  <div style="margin-top:20px; display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
+    {% if status_meta.can_apply %}
+      {% if uploads_enabled and scanner_ready %}
+        <a href="{% url 'overseas_verification_apply' %}" class="btn">
+          {% if profile and profile.status == 'DRAFT' %}Resume Draft Application{% elif profile %}Resubmit NICOP Verification{% else %}Apply for NICOP Verification{% endif %}
+        </a>
+      {% else %}
+        <a href="{% url 'overseas_verification_apply' %}" class="btn btn-outline">
+          {% if profile and profile.status == 'DRAFT' %}View / Edit Draft (Uploads Disabled){% else %}View Application Form (Uploads Disabled){% endif %}
+        </a>
+      {% endif %}
+    {% endif %}
+    <a href="{% url 'overseas' %}" class="btn btn-outline">Go to Overseas Complaint Portal</a>
+  </div>
+</div>
+
+{% if profile and active_documents %}
+  <div class="ovs-card">
+    <h3 style="margin:0 0 12px 0; color:var(--g8); font-size:17px;">Submitted NICOP Documents (Round {{ active_documents.0.submission_round }})</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Document Side</th>
+            <th>Filename</th>
+            <th>Type</th>
+            <th>Size</th>
+            <th>Security Scan</th>
+            <th>Uploaded</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for doc in active_documents %}
+            <tr>
+              <td><strong>{{ doc.get_document_side_display }}</strong></td>
+              <td>{{ doc.original_filename }}</td>
+              <td>{{ doc.verified_content_type }}</td>
+              <td>{{ doc.file_size|filesizeformat }}</td>
+              <td>{{ doc.get_scan_status_display }}</td>
+              <td>{{ doc.uploaded_at|date:"d M Y, h:i A" }}</td>
+              <td>
+                {% if doc.scan_status == 'CLEAN' %}
+                  <a href="{% url 'overseas_verification_document_download' doc.id %}" class="btn btn-sm btn-outline">Download</a>
+                {% else %}
+                  <span style="font-size:12px; color:#92400E;">Quarantined</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}
+
+{% if profile and public_timeline %}
+  <div class="ovs-card">
+    <h3 style="margin:0 0 12px 0; color:var(--g8); font-size:17px;">Verification Activity Timeline</h3>
+    <div class="timeline">
+      {% for event in public_timeline %}
+        <div style="margin-bottom:14px;">
+          <strong style="color:var(--g8);">{{ event.get_action_display }}</strong>
+          {% if event.public_note %}
+            <p style="margin:3px 0 4px; color:var(--t); font-size:13.5px;">{{ event.public_note }}</p>
+          {% endif %}
+          <small style="color:var(--m);">{{ event.timestamp|date:"d M Y, h:i A" }}</small>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+{% endblock %}
+

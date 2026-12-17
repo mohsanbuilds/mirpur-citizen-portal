@@ -1,0 +1,10 @@
+{% extends "emails/overseas_verification_base.html" %}
+{% block email_body %}
+<p style="margin:0 0 14px; font-size:14.5px; line-height:1.6;">
+  Your updated Overseas NICOP Verification application and replacement document submission (Round {{ submission_round }}) for reference <strong>{{ application_ref }}</strong> have been received.
+</p>
+<p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#374151;">
+  Your status has returned to <strong>{{ status_label }}</strong> and is queued for manual review by an authorized Super Administrator.
+</p>
+{% endblock %}
+

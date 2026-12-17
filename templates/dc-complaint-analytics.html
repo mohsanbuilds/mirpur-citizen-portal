@@ -1,0 +1,61 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Complaint Statistics | DC Administration | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=5.0">
+</head>
+<body>
+  {% include 'includes/dc_header.html' %}
+
+  <div class="dash">
+    {% include 'includes/dc_sidebar.html' %}
+
+    <main class="main dc-analytics-main">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+        <div>
+          <h2 style="margin:0 0 4px 0; color:var(--g8);">Complaint Statistics</h2>
+          <p style="margin:0; color:var(--m); font-size:14px;">
+            District-wide complaint counts by workflow stage across Mirpur District.
+          </p>
+        </div>
+        <a href="{% url 'dc_dashboard' %}" class="btn btn-sm btn-outline">&larr; Back to Complaints Dashboard</a>
+      </div>
+
+      {% if messages %}
+        {% for message in messages %}
+          <div class="note" style="margin-bottom:16px;">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+
+      <div id="dcComplaintOverview" data-endpoint="{% url 'dc_complaint_statistics_api' %}">
+        <section class="dc-complaint-overview dc-analytics-chart-card" aria-labelledby="dcComplaintHeading">
+          <div class="dc-analytics-card-header">
+            <h3 id="dcComplaintHeading">Complaints by Workflow Category</h3>
+            <span class="dc-analytics-subtitle">Vertical column distribution across district workflow stages</span>
+          </div>
+          <div class="dc-complaint-chart-wrap">
+            <canvas id="dcComplaintChart" aria-label="Vertical column chart of district-wide complaint counts by workflow category" role="img"></canvas>
+          </div>
+          <p class="dc-complaint-empty" id="dcComplaintEmptyNote" {% if stats.total %}hidden{% endif %}>
+            No complaints have been received yet. Zero counts are shown across all categories.
+          </p>
+          {{ stats|json_script:"dcComplaintStatistics" }}
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="copy">&copy; 2026 Office of the Deputy Commissioner Mirpur. All rights reserved. &bull; Official Staff Portal</div>
+    </div>
+  </footer>
+
+  <script src="{% static 'js/chart.min.js' %}?v=2.5"></script>
+  <script src="{% static 'js/dc-dashboard.js' %}?v=5"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+Government of Azad Jammu & Kashmir
+Mirpur Citizen Portal — {{ notification_title }}
+
+Dear {{ applicant_name }},
+
+Your Overseas NICOP Verification application was rejected during manual Super Administrator review.
+
+Application Reference: {{ application_ref }}
+Current Status: {{ status_label }}
+
+Public Rejection Reason:
+{{ public_message }}
+
+Where permitted, you may sign in to your Overseas Verification status page to review the feedback and submit corrected NICOP documents. Existing complaint submission remains operational independently.
+
+View details and resubmit at:
+{{ status_url }}
+
+Please do not reply to this email with identity documents.
+
+Regards,
+Mirpur Citizen Portal
+Office of the Deputy Commissioner, Mirpur
+

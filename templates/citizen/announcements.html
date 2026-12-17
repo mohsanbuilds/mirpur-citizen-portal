@@ -1,0 +1,10 @@
+{% extends 'citizen/base.html' %}
+{% load static %}
+
+{% block title %}Official Announcements | Mirpur Citizen Portal{% endblock %}
+
+{% block content %}
+<div class="citizen-announcements-container" style="max-width: 980px;">
+  {% include 'includes/announcements_list.html' %}
+</div>
+{% endblock %}

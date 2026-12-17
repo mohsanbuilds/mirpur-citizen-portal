@@ -1,0 +1,188 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Important Guidelines for Citizens | Mirpur Citizen Portal</title>
+  <meta name="description" content="Official guidelines for citizen account creation, complaint filing standards, and statutory policies under Office of the Deputy Commissioner, Mirpur.">
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <!-- Landing Hero Stylesheet -->
+  <link rel="stylesheet" href="{% static 'css/landing-hero.css' %}?v=4.4">
+  <style>
+    .guidelines-page-wrapper {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .guidelines-top-nav {
+      background: rgba(6, 24, 15, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .guidelines-nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: #ffffff;
+    }
+    .guidelines-nav-brand img {
+      width: 40px;
+      height: 40px;
+      object-fit: contain;
+    }
+    .guidelines-nav-brand-title {
+      font-family: var(--font-heading);
+      font-weight: 800;
+      font-size: 16px;
+      line-height: 1.2;
+    }
+    .guidelines-nav-brand-sub {
+      font-size: 11px;
+      color: var(--portal-text-muted);
+    }
+    .guidelines-nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .guidelines-nav-link {
+      color: #e2e8f0;
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      padding: 8px 14px;
+      border-radius: var(--portal-radius-pill);
+      transition: var(--portal-transition);
+      border: 1px solid transparent;
+    }
+    .guidelines-nav-link:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.15);
+      color: #ffffff;
+    }
+    .guidelines-content-container {
+      max-width: 1280px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 32px 24px 64px 24px;
+      flex: 1;
+    }
+  </style>
+</head>
+<body>
+  <div class="guidelines-page-wrapper">
+    <!-- Top Nav Header -->
+    <header class="guidelines-top-nav" role="banner">
+      <a href="{% url 'home' %}" class="guidelines-nav-brand">
+        <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&amp;K Seal">
+        <div>
+          <div class="guidelines-nav-brand-title">Mirpur Citizen Portal</div>
+          <div class="guidelines-nav-brand-sub">Office of the Deputy Commissioner, Mirpur</div>
+        </div>
+      </a>
+      <div class="guidelines-nav-actions">
+        <a href="{% url 'home' %}" class="guidelines-nav-link">
+          &larr; Back to Portal Home
+        </a>
+        {% if request.user.is_authenticated and request.user.role == 'CITIZEN' %}
+          <a href="{% url 'citizen_dashboard' %}" class="guidelines-nav-link" style="background: #15803D; color: white;">
+            My Dashboard
+          </a>
+        {% else %}
+          <a href="{% url 'register' %}" class="guidelines-nav-link" style="background: #15803D; color: white;">
+            Register Account
+          </a>
+        {% endif %}
+      </div>
+    </header>
+
+    <!-- Main Content Container with Guidelines Section -->
+    <main class="guidelines-content-container" role="main">
+      {% include 'includes/citizen_guidelines.html' %}
+    </main>
+
+    <!-- Shared Footer -->
+    <footer class="glass-panel glass-footer" role="contentinfo" style="margin-top: auto;">
+      <div class="glass-footer-bottom" style="text-align: center; border-top: 1px solid rgba(255,255,255,0.1); padding: 20px;">
+        <span>&copy; 2026 Office of the Deputy Commissioner Mirpur, Azad Jammu &amp; Kashmir. All rights reserved.</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Accessible Modal: Citizen Policy -->
+  <div class="portal-modal-backdrop" id="modalCitizenPolicy" role="dialog" aria-modal="true" aria-labelledby="modalCitizenPolicyTitle" aria-describedby="modalCitizenPolicyDesc" hidden>
+    <div class="portal-modal-card" style="max-width: 700px;">
+      <div class="portal-modal-header">
+        <div class="portal-modal-header-text">
+          <div class="glass-badge badge-green">GOVERNMENT DIRECTIVE</div>
+          <h3 id="modalCitizenPolicyTitle" class="portal-modal-title">Citizen Guidelines &amp; Redressal Policy</h3>
+          <p id="modalCitizenPolicyDesc" class="portal-modal-subtitle">Official standards, verification procedures, and legal framework — Office of the Deputy Commissioner, Mirpur.</p>
+        </div>
+        <button type="button" class="portal-modal-close-btn" data-modal-close aria-label="Close citizen policy dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </div>
+
+      <div class="portal-modal-body" style="gap: 16px;">
+        <div class="portal-modal-callout">
+          <div class="callout-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+          </div>
+          <div class="callout-content">
+            <strong>Public Service Integrity Framework</strong>
+            <p>The DC Mirpur Citizen Portal is a solemn administrative conduit between residents and the district government. Strict compliance with identity and petition standards ensures rapid, fair adjudication for all.</p>
+          </div>
+        </div>
+
+        <div>
+          <h4 style="font-family: var(--font-heading); color: #86efac; font-size: 15px; margin-bottom: 8px;">1. Account Registration Standards</h4>
+          <ul class="portal-modal-checklist">
+            <li><span><strong>Identity Authenticity:</strong> All citizen accounts require a legitimate full name and CNIC number verified against NADRA records.</span></li>
+            <li><span><strong>Active Contact:</strong> A functioning, personal mobile number is mandatory to receive official case updates and inquiry notices.</span></li>
+            <li><span><strong>Anti-Impersonation:</strong> Creation of accounts using unauthorized third-party credentials will lead to immediate administrative deactivation after checking.</span></li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 style="font-family: var(--font-heading); color: #7dd3fc; font-size: 15px; margin-bottom: 8px;">2. Complaint Submission &amp; Veracity</h4>
+          <ul class="portal-modal-checklist">
+            <li><span><strong>Clear Particulars:</strong> Petitioners must clearly describe the problem, precise geographic location, and all relevant details.</span></li>
+            <li><span><strong>Genuine Evidence:</strong> Any uploaded photographs or documents must be authentic. Officers inspect all attachments before initiating field inquiries.</span></li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 style="font-family: var(--font-heading); color: #fde047; font-size: 15px; margin-bottom: 8px;">3. Legal Action &amp; Statutory Fine Policy</h4>
+          <ul class="portal-modal-checklist">
+            <li><span><strong>Rejection of False Complaints:</strong> Frivolous, fabricated, or malicious petitions will be summarily rejected by the district office.</span></li>
+            <li><span><strong>Proposed Legal Fine:</strong> A proposed fine of Rs. 5,000 to Rs. 50,000 may apply only if approved by the competent authority and allowed by law. <em>Any fine will be imposed only where authorized by applicable law.</em></span></li>
+            <li><span><strong>Right to Explain / Due Process:</strong> You will be given a chance to explain your position according to the applicable legal process before any final administrative determination.</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="portal-modal-footer">
+        <button type="button" class="portal-modal-btn btn-secondary" data-modal-close>Close Policy</button>
+        <a href="{% url 'register' %}" class="portal-modal-btn btn-primary">
+          <span>Create Verified Account</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Componentized Interactive Controller -->
+  <script src="{% static 'js/landing-hero.js' %}?v=2.6"></script>
+</body>
+</html>

@@ -1,0 +1,1000 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Complaint {{ complaint.reference_no }} | AC Office | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=5.0">
+  <style>
+    .ac-case-page {
+      padding: 24px clamp(16px, 2.5vw, 36px);
+      min-width: 0;
+    }
+    .case-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+      color: var(--g7);
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .case-back:hover, .case-back:focus-visible {
+      color: var(--g9);
+      text-decoration: underline;
+    }
+    .case-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      padding: 20px 24px;
+      margin-bottom: 18px;
+      background: linear-gradient(120deg, #fff 0%, #f6faf7 100%);
+      border: 1px solid var(--b);
+      border-left: 5px solid var(--g7);
+      border-radius: 12px;
+      box-shadow: 0 3px 14px rgba(15, 90, 44, .06);
+    }
+    .case-header h2 {
+      margin: 0 0 4px;
+      color: var(--g8);
+      font-size: clamp(20px, 2.2vw, 26px);
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+    .case-header__date {
+      color: var(--m);
+      font-size: 13px;
+    }
+    .case-header__ref {
+      display: inline-block;
+      font-family: monospace;
+      font-weight: 700;
+      color: var(--g8);
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      padding: 2px 7px;
+      border-radius: 4px;
+      margin-left: 8px;
+      font-size: 12.5px;
+    }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+      gap: 20px;
+      margin-bottom: 22px;
+    }
+    .detail-block, .case-panel, .case-section {
+      min-width: 0;
+      background: var(--w);
+      border: 1px solid var(--b);
+      border-radius: 12px;
+      box-shadow: 0 3px 12px rgba(15, 90, 44, .05);
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+    .detail-block h3, .case-panel__title, .case-section__title {
+      color: var(--g8);
+      font-size: 16px;
+      margin: 0 0 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--b);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .case-detail-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 18px;
+    }
+    .case-detail-item {
+      min-width: 0;
+    }
+    .case-detail-item.is-wide {
+      grid-column: 1 / -1;
+    }
+    .detail-block dt {
+      margin-bottom: 4px;
+      color: var(--m);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+    .detail-block dd {
+      margin: 0;
+      color: var(--t);
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+    .case-description {
+      padding: 14px 16px;
+      color: var(--t);
+      background: var(--g0);
+      border: 1px solid var(--b);
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 400;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .case-attachment-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--g7);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      padding: 6px 12px;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    .case-attachment-link:hover {
+      color: var(--g9);
+      background: #dcfce7;
+    }
+    .case-panel--review {
+      background: #fffbeb;
+      border: 1px solid #f4cf75;
+      border-left: 5px solid #d99a19;
+    }
+    .case-panel--review .case-panel__title {
+      color: #784b0a;
+      border-bottom-color: #fcd34d;
+    }
+    .case-panel--terminal {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-left: 5px solid #64748b;
+    }
+    .case-panel--terminal.is-resolved {
+      background: #f0fdf4;
+      border-color: #86efac;
+      border-left-color: #16a34a;
+    }
+    .case-panel--terminal.is-rejected {
+      background: #fef2f2;
+      border-color: #fca5a5;
+      border-left-color: #dc2626;
+    }
+    .case-form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .case-action-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .case-report {
+      padding: 18px 20px;
+      margin-bottom: 14px;
+      background: var(--w);
+      border: 1px solid var(--b);
+      border-radius: 10px;
+    }
+    .case-report.active-version {
+      border-left: 4px solid var(--g7);
+      box-shadow: 0 2px 10px rgba(15, 90, 44, 0.06);
+    }
+    @media(max-width:900px) {
+      .detail-grid { grid-template-columns: 1fr; }
+    }
+    @media(max-width:600px) {
+      .ac-case-page { padding: 16px 12px; }
+      .case-detail-list, .case-form-grid { grid-template-columns: 1fr; }
+      .case-detail-item.is-wide { grid-column: auto; }
+      .case-action-row .btn { width: 100%; }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Header -->
+  <header class="header dc-header">
+    <div class="container dc-header-container">
+      <div class="brand dc-brand">
+        <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&amp;K Government Seal" class="dc-brand-logo">
+        <div class="dc-brand-text">
+          <h1 class="dc-brand-title">Mirpur Citizen Portal</h1>
+          <p class="dc-brand-subtitle">Office of the Assistant Commissioner, {{ officer.tehsil|default:"Mirpur" }}</p>
+        </div>
+      </div>
+
+      <div class="dc-header-right">
+        <div class="dc-notif-wrap">
+          {% include 'includes/staff_notifications.html' %}
+        </div>
+        <div class="dc-officer-badge">
+          <div class="dc-officer-avatar" aria-hidden="true">
+            {{ officer.initials|default:"AC" }}
+          </div>
+          <div class="dc-officer-info">
+            <span class="dc-officer-name">{{ officer.full_name|default:"Assistant Commissioner" }}</span>
+            <span class="dc-officer-role">Assistant Commissioner ({{ officer.tehsil|default:"Mirpur" }})</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash">
+    <!-- Sidebar -->
+    <aside class="sidebar dc-sidebar">
+      <div class="dc-sidebar-header">
+        <h4>AC Administration</h4>
+      </div>
+      <nav class="dc-sidebar-nav" aria-label="AC Portal Navigation">
+        <a href="{% url 'ac_dashboard' %}" class="active">
+          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" class="dc-nav-icon" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+          </svg>
+          <span>Complaints Dashboard</span>
+        </a>
+      </nav>
+      <div style="padding: 20px;">
+        <form method="POST" action="{% url 'staff_logout' %}" style="display:inline;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline" style="color:#fff; border-color:rgba(255,255,255,0.4); width:100%; text-align:center;">
+            Logout
+          </button>
+        </form>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main ac-case-page">
+      <!-- Back Link with Outline Arrow Icon -->
+      <a href="{% url 'ac_dashboard' %}" class="case-back">
+        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+        </svg>
+        <span>Back to Complaints Dashboard</span>
+      </a>
+
+      <!-- Header Title & Badges -->
+      <div class="case-header">
+        <div>
+          <h2>
+            {{ complaint.subject }}
+            <span class="case-header__ref">Ref: {{ complaint.reference_no }}</span>
+          </h2>
+          <p class="case-header__date">
+            Submitted on <strong>{{ complaint.created_at|date:"d M Y, h:i A" }} PKT</strong>
+          </p>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          {% if complaint.is_overseas %}
+            <span class="badge b-overseas" style="font-size:13px; padding:6px 12px; font-weight:700;">
+              Overseas{% if complaint.overseas_info %} &bull; {{ complaint.overseas_info.country }}{% endif %}
+            </span>
+          {% endif %}
+          {% if complaint.is_officially_resolved %}
+            <span class="badge b-done" style="font-size:13px; padding:6px 12px;">Officially Resolved (DC Approved)</span>
+          {% elif complaint.status == 'PENDING_DC_REVIEW' %}
+            <span class="badge" style="background:#FDE68A; color:#78350F; border:1px solid #D97706; font-size:13px; padding:6px 12px; font-weight:700;">Awaiting DC Decision</span>
+          {% elif complaint.status == 'PENDING_AC_REVIEW' or complaint.status == 'AWAITING_AC_REVIEW' %}
+            <span class="badge" style="background:#FEF3C7; color:#92400E; font-size:13px; padding:6px 12px; font-weight:600;">Awaiting AC Review</span>
+          {% elif complaint.status == 'RETURNED_FOR_ACTION' or complaint.status == 'INVESTIGATION_RETURNED' %}
+            <span class="badge b-bad" style="font-size:13px; padding:6px 12px;">Returned for Correction</span>
+          {% elif complaint.status == 'ASSIGNED_TO_TEHSILDAR' %}
+            <span class="badge" style="background:#EDE9FE; color:#5B21B6; font-size:13px; padding:6px 12px; font-weight:600;">Awaiting Investigation</span>
+          {% elif complaint.status == 'ASSIGNED_TO_AC' %}
+            <span class="badge" style="background:#E0F2FE; color:#0369A1; font-size:13px; padding:6px 12px; font-weight:600;">Awaiting Tehsildar Assignment</span>
+          {% elif complaint.status == 'IN_PROGRESS' %}
+            <span class="badge b-prog" style="font-size:13px; padding:6px 12px;">Under Investigation</span>
+          {% elif complaint.status == 'REJECTED' %}
+            <span class="badge b-bad" style="font-size:13px; padding:6px 12px;">Rejected / Closed</span>
+          {% else %}
+            <span class="badge b-new" style="font-size:13px; padding:6px 12px;">{{ complaint.get_status_display }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Top Executive Status Summary Banner -->
+      <div class="dc-case-status-banner" role="region" aria-label="Current handling summary">
+        <div class="dc-status-banner-item">
+          <span class="dc-status-banner-label">Currently with:</span>
+          <strong class="dc-status-banner-val">{{ complaint.current_handler_display }}</strong>
+        </div>
+        <div class="dc-status-banner-item">
+          <span class="dc-status-banner-label">Supervising office:</span>
+          <strong class="dc-status-banner-val">{{ complaint.supervising_office_display }}</strong>
+        </div>
+        <div class="dc-status-banner-item is-wide">
+          <span class="dc-status-banner-label">Next expected action:</span>
+          <span class="dc-status-banner-val dc-next-step">{{ complaint.next_step_display }}</span>
+        </div>
+      </div>
+
+      <!-- Flash Messages -->
+      {% if messages %}
+        {% for message in messages %}
+          <div class="note" style="margin-bottom:16px;">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+
+      {% if active_return_directive %}
+        <section aria-label="{{ active_return_directive.heading }}" style="margin-bottom:18px; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #dc2626; border-radius:8px; padding:16px 18px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <strong style="color:#991b1b; font-size:15px;">{{ active_return_directive.heading }}</strong>
+            <span class="badge b-bad" style="font-size:11.5px; font-weight:700;">Action Required</span>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:6px 16px; font-size:12.5px; color:#7f1d1d; margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid #fecaca;">
+            <div><strong>From:</strong> {{ active_return_directive.sender_display }}</div>
+            <div><strong>To:</strong> {{ active_return_directive.recipient_display }}</div>
+            <div><strong>Date &amp; Time:</strong> {{ active_return_directive.timestamp_pkt }}</div>
+          </div>
+          <div style="font-size:13.5px; line-height:1.65; color:#7f1d1d; background:#fff; border:1px solid #fecaca; border-radius:6px; padding:12px 14px; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;">{% if active_return_directive.has_message %}{{ active_return_directive.message }}{% else %}Returned for further investigation and corrective action.{% endif %}</div>
+        </section>
+      {% elif can_address_dc_return %}
+        <div class="note" style="margin-bottom:20px; background:#fef2f2; border-left-color:#dc2626; color:#991b1b;">
+          <strong>Returned by Deputy Commissioner:</strong> DC Mirpur has returned this complaint to your office for further action. You can dispatch corrective instructions to the Tehsildar below.
+        </div>
+      {% endif %}
+
+      <!-- Current Assignment Instructions from DC (near case summary) -->
+      {% if dc_instruction %}
+        <section class="detail-block" aria-label="{{ dc_instruction.heading }}" style="margin-bottom:18px; border-left:4px solid var(--g7);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <h3 style="margin:0; border:none; padding:0;">{{ dc_instruction.heading }}</h3>
+            <span class="badge" style="background:#dcfce7; color:#166534; font-size:11.5px; font-weight:700;">Current Assignment</span>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:6px 16px; font-size:12.5px; color:var(--m); margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid var(--b);">
+            <div><strong style="color:var(--g8);">From:</strong> {{ dc_instruction.sender_display }}</div>
+            <div><strong style="color:var(--g8);">To:</strong> {{ dc_instruction.recipient_display }}</div>
+            <div><strong style="color:var(--g8);">Date &amp; Time:</strong> {{ dc_instruction.timestamp_pkt }}</div>
+          </div>
+          {% if dc_instruction.reassignment_reason %}
+            <div style="font-size:12.5px; color:var(--t); margin-bottom:8px; padding:8px 10px; background:#f8fafc; border-radius:6px; border:1px solid var(--b); white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;"><strong>Reassignment Reason:</strong> {{ dc_instruction.reassignment_reason }}</div>
+          {% endif %}
+          {% if dc_instruction.has_message %}
+            <div style="background:#f8fafc; border:1px solid var(--b); border-radius:6px; padding:12px 14px; font-size:13.5px; line-height:1.65; color:var(--t); white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;">{{ dc_instruction.message }}</div>
+          {% else %}
+            <p style="margin:0; font-size:13.5px; color:var(--m); font-style:italic;">No additional instructions provided.</p>
+          {% endif %}
+
+          {% if ac_instruction %}
+            <div style="margin-top:14px; padding-top:12px; border-top:1px dashed var(--b);">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                <strong style="color:var(--g8); font-size:13.5px;">Instructions Sent to Tehsildar</strong>
+                <span style="font-size:12px; color:var(--m);">{{ ac_instruction.timestamp_pkt }}</span>
+              </div>
+              <div style="font-size:12.5px; color:var(--m); margin-bottom:6px;">
+                <strong style="color:var(--g8);">From:</strong> {{ ac_instruction.sender_display }} &bull;
+                <strong style="color:var(--g8);">To:</strong> {{ ac_instruction.recipient_display }}
+              </div>
+              {% if ac_instruction.has_message %}
+                <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; padding:10px 12px; font-size:13px; line-height:1.6; color:var(--t); white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;">{{ ac_instruction.message }}</div>
+              {% else %}
+                <p style="margin:0; font-size:13px; color:var(--m); font-style:italic;">No additional instructions provided.</p>
+              {% endif %}
+            </div>
+          {% endif %}
+
+          {% include "includes/earlier_instructions.html" with items=earlier_dc_instructions section_title="Earlier DC Instructions Preserved" %}
+          {% include "includes/earlier_instructions.html" with items=earlier_ac_instructions section_title="Earlier AC Instructions Preserved" %}
+        </section>
+      {% endif %}
+
+      <!-- Complaint & Applicant Details Grid -->
+      <div class="detail-grid">
+        <!-- Main Column (Left) -->
+        <div style="min-width:0;">
+          <!-- 1. Complaint Details Card -->
+          <div class="detail-block">
+            <h3>Complaint Details</h3>
+            <dl class="case-detail-list">
+              <div class="case-detail-item">
+                <dt>Category</dt>
+                <dd>
+                  {{ complaint.get_category_display }}{% if complaint.other_category_specification %} &mdash; {{ complaint.other_category_specification }}{% endif %}
+                </dd>
+              </div>
+              <div class="case-detail-item">
+                <dt>Location</dt>
+                <dd>{{ complaint.location|default:"Not specified" }}</dd>
+              </div>
+              <div class="case-detail-item is-wide">
+                <dt>Full Description</dt>
+                <dd class="case-description">{{ complaint.description }}</dd>
+              </div>
+              <div class="case-detail-item is-wide">
+                <dt>Citizen Supporting Attachment</dt>
+                <dd>
+                  {% if complaint.attachment %}
+                    <a href="{% url 'complaint_attachment_download' complaint.id %}" target="_blank" class="case-attachment-link">
+                      &#128206; {{ complaint.attachment_filename|default:"Download Citizen Attachment" }}
+                    </a>
+                  {% else %}
+                    <span style="color:var(--m); font-weight:normal;">No supporting attachment submitted</span>
+                  {% endif %}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <!-- 2. Submitted Investigation Reports (if any exist) -->
+          {% if reports %}
+            <div class="case-panel">
+              <h3 class="case-panel__title">
+                <span>Field Investigation Reports ({{ reports.count }})</span>
+              </h3>
+              {% for r in reports %}
+                <div class="case-report {% if forloop.first %}active-version{% endif %}">
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                    <div>
+                      <strong style="color:var(--g8); font-size:14.5px;">Report Version {{ r.version }}</strong>
+                      <span style="color:var(--m); font-size:13px; margin-left:8px;">
+                        Submitted {{ r.created_at|date:"d M Y, h:i A" }} PKT by {{ r.submitted_by.full_name }} (Tehsildar, {{ r.submitted_by.tehsil|default:"Tehsildar" }})
+                      </span>
+                    </div>
+                    <div>
+                      {% if r.status == 'SUBMITTED' %}
+                        <span class="badge" style="background:#e0e7ff; color:#3730a3; font-size:11px; font-weight:600;">Submitted (Awaiting AC Review)</span>
+                      {% elif r.status == 'ACCEPTED' %}
+                        <span class="badge b-done" style="font-size:11px;">Accepted by AC</span>
+                      {% elif r.status == 'RETURNED' %}
+                        <span class="badge" style="background:#fef3c7; color:#92400e; font-size:11px; font-weight:600;">Returned for Revision</span>
+                      {% endif %}
+                    </div>
+                  </div>
+
+                  {% if r.return_reason %}
+                    <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:10px 14px; margin-bottom:12px; font-size:13px; color:#991b1b; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;"><strong>Return Reason:</strong> {{ r.return_reason }}</div>
+                  {% endif %}
+                  {% if r.ac_remarks and r.ac_remarks != r.return_reason %}
+                    <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; padding:10px 14px; margin-bottom:12px; font-size:13px; color:#166534; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;"><strong>AC Review Remarks:</strong> {{ r.ac_remarks }}{% if r.ac_reviewed_at %}<span style="display:block; font-size:11.5px; color:var(--m); margin-top:4px;">Reviewed on {{ r.ac_reviewed_at|date:"d M Y, h:i A" }} PKT</span>{% endif %}</div>
+                  {% endif %}
+                  {% if r.dc_remarks and r.dc_remarks != r.return_reason %}
+                    <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:10px 14px; margin-bottom:12px; font-size:13px; color:#92400e; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;"><strong>DC Review Remarks:</strong> {{ r.dc_remarks }}{% if r.dc_reviewed_at %}<span style="display:block; font-size:11.5px; color:var(--m); margin-top:4px;">Reviewed on {{ r.dc_reviewed_at|date:"d M Y, h:i A" }} PKT</span>{% endif %}</div>
+                  {% endif %}
+
+                  <div style="margin-bottom:10px;">
+                    <span style="font-size:11.5px; font-weight:700; color:var(--m); text-transform:uppercase; letter-spacing:0.04em;">Field Findings:</span>
+                    <p style="font-size:13.5px; line-height:1.6; color:var(--t); margin:4px 0 0; white-space:pre-wrap;">{{ r.findings }}</p>
+                  </div>
+
+                  <div style="margin-bottom:10px;">
+                    <span style="font-size:11.5px; font-weight:700; color:var(--m); text-transform:uppercase; letter-spacing:0.04em;">Action Taken &amp; Recommendation:</span>
+                    <p style="font-size:13.5px; line-height:1.6; color:var(--t); margin:4px 0 0; white-space:pre-wrap;">{{ r.summary }}</p>
+                  </div>
+
+                  {% if r.attachment %}
+                    <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--b); font-size:13px;">
+                      <span style="color:var(--m); font-weight:600;">Evidence Attachment:</span>
+                      <a href="{% url 'investigation_evidence_download' r.id %}" target="_blank" class="case-attachment-link" style="margin-left:8px;">
+                        &#128206; {{ r.attachment_filename|default:"Download Evidence" }}
+                      </a>
+                    </div>
+                  {% endif %}
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+
+          <!-- 3. Progress Updates (if any) -->
+          {% if progress_updates %}
+            <div class="case-panel">
+              <h3 class="case-panel__title">
+                <span>Field Progress Updates ({{ progress_updates.count }})</span>
+              </h3>
+              {% for pu in progress_updates %}
+                <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:6px; padding:12px 14px; margin-bottom:8px;">
+                  <div style="display:flex; justify-content:space-between; margin-bottom:4px; font-size:12.5px;">
+                    <strong style="color:var(--g8);">{{ pu.author.full_name }} ({{ pu.author.get_role_display }})</strong>
+                    <span style="color:var(--m);">{{ pu.created_at|date:"d M Y, h:i A" }} PKT</span>
+                  </div>
+                  <p style="margin:0; font-size:13.5px; color:var(--t); white-space:pre-wrap;">{{ pu.notes }}</p>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+
+        <!-- Supporting Column (Right) -->
+        <div style="min-width:0;">
+          <!-- 1. Applicant Details Card -->
+          <div class="detail-block">
+            <h3>Applicant Details</h3>
+            <dl class="case-detail-list">
+              {% if complaint.is_overseas and complaint.overseas_info %}
+              <div class="case-detail-item is-wide">
+                <dt>Submission Channel</dt>
+                <dd><span class="badge b-overseas" style="font-size:12px; font-weight:700;">Overseas Kashmiris Portal</span></dd>
+              </div>
+              <div class="case-detail-item is-wide">
+                <dt>Applicant Name</dt>
+                <dd>{{ complaint.overseas_info.applicant_name }}</dd>
+              </div>
+              <div class="case-detail-item">
+                <dt>NICOP / Passport No.</dt>
+                <dd>{{ complaint.overseas_info.nicop_passport_no }}</dd>
+              </div>
+              <div class="case-detail-item">
+                <dt>Country &amp; City</dt>
+                <dd>{{ complaint.overseas_info.country }}{% if complaint.overseas_info.city %} ({{ complaint.overseas_info.city }}){% endif %}</dd>
+              </div>
+              <div class="case-detail-item">
+                <dt>International Phone / WhatsApp</dt>
+                <dd>{{ complaint.overseas_info.international_phone }}{% if complaint.overseas_info.has_alternative_phone %} <span style="font-size:11px; color:#92400e; background:#fef3c7; border:1px solid #fde68a; border-radius:4px; padding:1px 6px; margin-left:4px; font-weight:600;">Unverified</span>{% endif %}</dd>
+              </div>
+              <div class="case-detail-item is-wide">
+                <dt>Overseas Contact Email</dt>
+                <dd>{{ complaint.overseas_info.contact_email }}{% if complaint.overseas_info.has_alternative_email or not complaint.overseas_info.is_contact_email_verified %} <span style="font-size:11px; color:#92400e; background:#fef3c7; border:1px solid #fde68a; border-radius:4px; padding:1px 6px; margin-left:4px; font-weight:600;">Unverified</span>{% endif %}</dd>
+              </div>
+              {% else %}
+              <div class="case-detail-item is-wide">
+                <dt>Applicant Name</dt>
+                <dd>{{ complaint.citizen.full_name }}</dd>
+              </div>
+              <div class="case-detail-item">
+                <dt>Contact Phone</dt>
+                <dd>{{ complaint.citizen.phone|default:"Not recorded" }}</dd>
+              </div>
+              <div class="case-detail-item">
+                <dt>Email Address</dt>
+                <dd>{{ complaint.citizen.email|default:"Not provided" }}</dd>
+              </div>
+              {% endif %}
+              <div class="case-detail-item is-wide">
+                <dt>Recorded Location / Address</dt>
+                <dd>{{ complaint.location|default:"Not specified" }}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <!-- 2. Assignment & Jurisdictional Details Card -->
+          <div class="detail-block">
+            <h3>Assignment &amp; Jurisdiction</h3>
+            <dl class="case-detail-list">
+              <div class="case-detail-item is-wide">
+                <dt>Workflow Route</dt>
+                <dd>
+                  <span class="badge" style="background:#F0FDF4; color:#166534; font-size:12px; font-weight:700;">Through AC</span>
+                  <div style="font-size:12px; color:var(--m); margin-top:4px; font-weight:500;">{{ complaint.workflow_sequence_display }}</div>
+                </dd>
+              </div>
+              <div class="case-detail-item">
+                <dt>Supervising AC Office</dt>
+                <dd>AC {{ complaint.ac.name|default:"Not assigned" }}</dd>
+              </div>
+              <div class="case-detail-item">
+                <dt>Tehsil Jurisdiction</dt>
+                <dd>{{ complaint.get_tehsil_display }}</dd>
+              </div>
+              <div class="case-detail-item">
+                <dt>Concerned Department</dt>
+                <dd>{{ complaint.department.name|default:"Revenue / Tehsildar Office" }}</dd>
+              </div>
+              <div class="case-detail-item is-wide">
+                <dt>Assigned Tehsildar</dt>
+                <dd>
+                  {% if complaint.assigned_tehsildar %}
+                    <span style="color:var(--g8); font-weight:700;">{{ complaint.assigned_tehsildar.full_name }}</span>
+                    <span style="color:var(--m); font-size:13px; font-weight:normal;">(Tehsil {{ complaint.assigned_tehsildar.tehsil|default:"Tehsildar" }})</span>
+                  {% else %}
+                    <span style="color:var(--m); font-weight:normal;">Not yet assigned</span>
+                  {% endif %}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      <!-- AC Actions Group (Stage-Appropriate Controls) -->
+      <section class="case-section" aria-labelledby="acActionsHeading">
+        <h3 class="case-section__title" id="acActionsHeading">
+          <span>Assistant Commissioner Actions</span>
+        </h3>
+
+        <!-- Case 1: Report Awaiting AC Review -->
+        {% if can_review and complaint.current_report %}
+          <div class="case-panel case-panel--review" style="margin-bottom:0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+              <h4 style="color:#92400E; font-size:16px; margin:0; font-weight:700;">
+                &#128065; AC Review: Tehsildar Investigation Report (Version {{ complaint.current_report.version }})
+              </h4>
+              <span class="badge" style="background:#FEF3C7; color:#92400E; font-weight:600;">
+                Pending AC Review
+              </span>
+            </div>
+
+            <div style="background:#fff; border:1px solid #FCD34D; border-radius:8px; padding:16px; margin-bottom:16px;">
+              <h5 style="margin:0 0 6px; color:var(--g8); font-size:13.5px; font-weight:700;">Tehsildar Findings ({{ complaint.current_report.submitted_by.full_name }}):</h5>
+              <p style="font-size:13.5px; line-height:1.65; color:var(--t); margin-bottom:12px; white-space:pre-wrap;">{{ complaint.current_report.findings }}</p>
+
+              <h5 style="margin:0 0 6px; color:var(--g8); font-size:13.5px; font-weight:700;">Action Taken &amp; Recommendation:</h5>
+              <p style="font-size:13.5px; line-height:1.65; color:var(--t); margin-bottom:10px; white-space:pre-wrap;">{{ complaint.current_report.summary }}</p>
+
+              {% if complaint.current_report.attachment %}
+                <div style="margin-top:10px; padding-top:10px; border-top:1px solid #fde68a; font-size:13px;">
+                  <span style="font-weight:600; color:var(--g8);">Evidence Document:</span>
+                  <a href="{% url 'investigation_evidence_download' complaint.current_report.id %}" target="_blank" class="case-attachment-link" style="margin-left:8px;">
+                    &#128206; {{ complaint.current_report.attachment_filename|default:"Download Evidence" }}
+                  </a>
+                </div>
+              {% endif %}
+            </div>
+
+            <form method="POST" action="{% url 'ac_review_report' complaint.id %}">
+              {% csrf_token %}
+              <div class="field" style="margin-bottom:16px;">
+                <label for="id_ac_remarks" style="font-size:13px; font-weight:700; color:var(--g8); display:block; margin-bottom:6px;">
+                  Review Remarks (Mandatory when returning for further action/corrections)
+                </label>
+                <textarea name="remarks" id="id_ac_remarks" rows="3" class="auth-input" style="width:100%; box-sizing:border-box;" placeholder="Enter endorsement remarks for the Deputy Commissioner, or specific inquiry directives when returning to Tehsildar..."></textarea>
+              </div>
+
+              <div class="case-action-row">
+                <button type="submit" name="action" value="approve_forward" class="btn" style="background:var(--g7); color:#fff; min-width:230px; font-weight:700;">
+                  &#10003; Accept &amp; Forward to DC
+                </button>
+                <button type="submit" name="action" value="return_tehsildar" class="btn btn-outline" style="border-color:#DC2626; color:#DC2626; min-width:230px; font-weight:600;">
+                  &#8617; Return for Correction
+                </button>
+              </div>
+            </form>
+          </div>
+
+        <!-- Case 2: Unassigned Complaint (Awaiting Tehsildar Assignment) -->
+        {% elif not complaint.assigned_tehsildar and can_assign %}
+          <div style="background:#f8fafc; border:1px solid var(--b); border-radius:8px; padding:18px;">
+            <h4 style="margin:0 0 10px; color:var(--g8); font-size:14.5px;">Assign to Tehsildar</h4>
+            <p style="margin:0 0 16px; color:var(--m); font-size:13px;">
+              Assign this grievance to an eligible Tehsildar serving Tehsil <strong>{{ complaint.get_tehsil_display }}</strong> for field verification.
+            </p>
+
+            {% if no_eligible_tehsildars %}
+              <div class="note" style="border-left-color:var(--warn); background:#fffbeb; margin-bottom:0;">
+                <strong>No eligible Tehsildars configured.</strong>
+                No active Tehsildar accounts are assigned to Tehsil <strong>{{ complaint.get_tehsil_display }}</strong> under your AC office ({{ officer.tehsil }}). Please ask the Super Administrator to configure eligible officers.
+              </div>
+            {% else %}
+              <form method="POST" action="{% url 'ac_assign_tehsildar' complaint.id %}">
+                {% csrf_token %}
+                <div class="case-form-grid">
+                  <div class="field">
+                    <label for="id_tehsildar" style="font-size:13px; font-weight:600; color:var(--g8); display:block; margin-bottom:6px;">
+                      Assign to <span style="color:#dc2626;">*</span>
+                    </label>
+                    {{ assign_form.tehsildar }}
+                    {% if assign_form.tehsildar.errors %}
+                      <p style="color:var(--bad); font-size:12px; margin-top:4px;">{{ assign_form.tehsildar.errors.0 }}</p>
+                    {% endif %}
+                  </div>
+                  <div class="field">
+                    <label for="id_assignment_note" style="font-size:13px; font-weight:600; color:var(--g8); display:block; margin-bottom:6px;">
+                      Instructions (Optional)
+                    </label>
+                    {{ assign_form.assignment_note }}
+                  </div>
+                </div>
+                <div class="case-action-row">
+                  <button type="submit" class="btn" style="min-width:200px; font-weight:700;">
+                    Assign to Tehsildar
+                  </button>
+                </div>
+              </form>
+            {% endif %}
+          </div>
+
+        <!-- Case 2b: Returned by DC to AC for Corrective Action -->
+        {% elif can_address_dc_return and return_dispatch_form %}
+          <div style="background:#fffafa; border:1px solid #fecaca; border-left:4px solid #dc2626; border-radius:8px; padding:18px;">
+            <h4 style="margin:0 0 8px; color:#991b1b; font-size:15px;">Dispatch Corrective Instructions to Tehsildar</h4>
+            <p style="margin:0 0 14px; color:var(--t); font-size:13px; line-height:1.55;">
+              Forward the Deputy Commissioner's return directives or add specific corrective instructions for Tehsil <strong>{{ complaint.get_tehsil_display }}</strong> so the field officer can revise and resubmit the investigation report.
+            </p>
+            <form method="POST" action="{% url 'ac_assign_tehsildar' complaint.id %}" id="acReturnDispatchForm">
+              {% csrf_token %}
+              <input type="hidden" name="dispatch_return" value="1">
+              <div class="case-form-grid">
+                <div class="field">
+                  <label for="id_return_tehsildar" style="font-size:13px; font-weight:600; color:var(--g8); display:block; margin-bottom:6px;">
+                    Responsible Tehsildar <span style="color:#dc2626;">*</span>
+                  </label>
+                  <select name="tehsildar" id="id_return_tehsildar" class="auth-input" style="width:100%;" required>
+                    {% for u in return_dispatch_form.fields.tehsildar.queryset %}
+                      <option value="{{ u.id }}" {% if complaint.assigned_tehsildar_id == u.id %}selected{% endif %}>
+                        {{ u.full_name }} &mdash; Tehsildar, {{ u.tehsil|default:"tehsil not recorded" }}
+                      </option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="id_return_assignment_note" style="font-size:13px; font-weight:600; color:var(--g8); display:block; margin-bottom:6px;">
+                    Corrective Instructions for Tehsildar (Optional if forwarding DC directive as-is)
+                  </label>
+                  <textarea name="assignment_note" id="id_return_assignment_note" rows="3" class="auth-input" style="width:100%;" placeholder="Enter required corrections or follow-up inquiry instructions for the Tehsildar..."></textarea>
+                </div>
+              </div>
+              <div class="case-action-row">
+                <button type="submit" class="btn" style="background:var(--g7); color:#fff; min-width:240px; font-weight:700;">
+                  Send to Tehsildar for Correction
+                </button>
+              </div>
+            </form>
+          </div>
+
+        <!-- Case 3: Assigned / Under Field Investigation -->
+        {% elif complaint.assigned_tehsildar and can_assign %}
+          {% if complaint.status == 'PENDING_DC_REVIEW' %}
+            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-left:5px solid #2563eb; border-radius:8px; padding:18px;">
+              <h4 style="margin:0 0 6px; color:#1e40af; font-size:14.5px; font-weight:700;">
+                Report Endorsed &amp; Awaiting DC Decision
+              </h4>
+              <p style="margin:0; font-size:13.5px; color:#1e3a8a; line-height:1.6;">
+                Your office has accepted and endorsed the Tehsildar's completion report and forwarded it to the Deputy Commissioner. The complaint is currently with the DC Mirpur for final review and decision.
+              </p>
+            </div>
+          {% else %}
+            <div style="background:#f8fafc; border:1px solid var(--b); border-radius:8px; padding:18px;">
+              <p style="margin:0 0 14px; font-size:13.5px; color:var(--t);">
+                This grievance is currently assigned to <strong>{{ complaint.assigned_tehsildar.full_name }}</strong> (Tehsil {{ complaint.assigned_tehsildar.tehsil }}). Field investigation is ongoing and the report is awaited for your review.
+              </p>
+              <div class="case-action-row">
+                <button type="button" id="btnToggleAcDirective" class="btn btn-outline" style="font-size:13px; padding:8px 16px;">
+                  + Add Instructions for Tehsildar
+                </button>
+                <button type="button" id="btnToggleReassign" class="btn btn-outline" style="font-size:13px; padding:8px 16px;">
+                  &#8644; Reassign Tehsildar
+                </button>
+              </div>
+            </div>
+
+            <!-- Add Follow-Up AC Instructions Without Reassigning -->
+            <div id="acDirectivePanel" style="display:none; background:#fff; border:2px dashed var(--g6); border-radius:8px; padding:18px; margin-top:16px;">
+              <h4 style="margin:0 0 8px; color:var(--g8); font-size:14px;">Add Instructions for Assigned Tehsildar</h4>
+              <p style="margin:0 0 14px; font-size:12.5px; color:var(--m);">
+                Send follow-up instructions to <strong>{{ complaint.assigned_tehsildar.full_name }}</strong> without changing assignment. Earlier instructions remain preserved.
+              </p>
+              <form method="POST" action="{% url 'ac_assign_tehsildar' complaint.id %}" id="acDirectiveForm">
+                {% csrf_token %}
+                <input type="hidden" name="tehsildar" value="{{ complaint.assigned_tehsildar_id }}">
+                <div class="field" style="margin-bottom:14px;">
+                  <label for="id_ac_followup_note" style="font-size:13px; font-weight:600; color:var(--g8); display:block; margin-bottom:6px;">
+                    Follow-Up Instructions <span style="color:#dc2626;">*</span>
+                  </label>
+                  <textarea name="assignment_note" id="id_ac_followup_note" class="auth-input" rows="3" style="width:100%;" placeholder="Enter additional field inquiry instructions for the Tehsildar..." required></textarea>
+                </div>
+                <div class="case-action-row">
+                  <button type="submit" class="btn" style="background:var(--g7); color:#fff; min-width:200px; font-weight:700;">
+                    Send Instructions
+                  </button>
+                  <button type="button" id="btnCancelAcDirective" class="btn btn-outline" style="font-size:13px;">
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Reassignment Form (Revealed by button) -->
+            <div id="reassignPanel" style="display:none; background:#fff; border:2px dashed #93c5fd; border-radius:8px; padding:18px; margin-top:16px;">
+              <h4 style="margin:0 0 8px; color:var(--g8); font-size:14px;">Reassign Tehsildar</h4>
+              <p style="margin:0 0 14px; font-size:12.5px; color:var(--m);">
+                This complaint is currently assigned to <strong>{{ complaint.assigned_tehsildar.full_name }}</strong>. Reassigning will clear any pending report under review and designate a new officer with mandatory justification.
+              </p>
+
+              {% if no_eligible_tehsildars %}
+                <div class="note" style="border-left-color:var(--warn); background:#fffbeb; margin-bottom:0;">
+                  No alternative active Tehsildars are available in Tehsil {{ complaint.get_tehsil_display }} to reassign this complaint to.
+                </div>
+              {% else %}
+                <form method="POST" action="{% url 'ac_assign_tehsildar' complaint.id %}" id="acReassignForm">
+                  {% csrf_token %}
+                  <input type="hidden" name="is_reassignment" value="1">
+
+                  <div class="case-form-grid">
+                    <div class="field">
+                      <label for="id_reassign_tehsildar" style="font-size:13px; font-weight:600; color:var(--g8); display:block; margin-bottom:6px;">
+                        Assign to <span style="color:#dc2626;">*</span>
+                      </label>
+                      <select name="tehsildar" id="id_reassign_tehsildar" class="auth-input" style="width:100%;" required>
+                        <option value="">&mdash; Select Tehsildar &mdash;</option>
+                        {% for u in assign_form.fields.tehsildar.queryset %}
+                          <option value="{{ u.id }}">{{ u.full_name }} &mdash; Tehsildar, {{ u.tehsil|default:"tehsil not recorded" }}</option>
+                        {% endfor %}
+                      </select>
+                    </div>
+
+                    <div class="field">
+                      <label for="id_reassignment_reason" style="font-size:13px; font-weight:600; color:var(--g8); display:block; margin-bottom:6px;">
+                        Reason for reassignment <span style="color:#dc2626;">*</span>
+                      </label>
+                      <textarea name="reassignment_reason" id="id_reassignment_reason" class="auth-input" rows="2" style="width:100%;" placeholder="State reasons for reassigning to a different officer..." required></textarea>
+                    </div>
+
+                    <div class="field" style="grid-column:1 / -1;">
+                      <label for="id_reassign_assignment_note" style="font-size:13px; font-weight:600; color:var(--g8); display:block; margin-bottom:6px;">
+                        Instructions (Optional)
+                      </label>
+                      <textarea name="assignment_note" id="id_reassign_assignment_note" class="auth-input" rows="2" style="width:100%;" placeholder="Enter updated directives for the receiving officer..."></textarea>
+                    </div>
+                  </div>
+
+                  <div style="margin-bottom:16px;">
+                    <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+                      <input type="checkbox" name="confirm_reassignment" value="true" required style="width:auto;">
+                      <span>I confirm this reassignment. The current officer's pending report will no longer be under review.</span>
+                    </label>
+                  </div>
+
+                  <div class="case-action-row">
+                    <button type="submit" class="btn" style="background:#0284c7; border-color:#0284c7; min-width:200px; font-weight:700;">
+                      Confirm Reassignment
+                    </button>
+                    <button type="button" id="btnCancelReassign" class="btn btn-outline" style="font-size:13px;">
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              {% endif %}
+            </div>
+          {% endif %}
+
+        <!-- Case 4: Terminal Outcome (Officially Resolved or Rejected) -->
+        {% elif complaint.is_officially_resolved %}
+          <div class="case-panel--terminal is-resolved" style="padding:18px; border-radius:8px;">
+            <h4 style="margin:0 0 6px; color:#166534; font-size:14.5px; font-weight:700;">
+              Officially Resolved (DC Approved)
+            </h4>
+            <p style="margin:0; font-size:13px; color:#14532d; line-height:1.6;">
+              This grievance was officially approved and resolved by the Deputy Commissioner on {{ complaint.dc_approved_at|date:"d M Y, h:i A" }} PKT. No further assignments or reviews can be conducted.
+            </p>
+          </div>
+        {% elif complaint.status == 'REJECTED' %}
+          <div class="case-panel--terminal is-rejected" style="padding:18px; border-radius:8px;">
+            <h4 style="margin:0 0 6px; color:#991b1b; font-size:14.5px; font-weight:700;">
+              Complaint Closed / Rejected
+            </h4>
+            <p style="margin:0; font-size:13px; color:#7f1d1d; line-height:1.6;">
+              This grievance reached a terminal administrative closure without resolution. No further changes can be made.
+            </p>
+          </div>
+        {% endif %}
+      </section>
+
+      <!-- Complaint History (Latest Event First, Clean Timeline) -->
+      <section class="case-section" aria-labelledby="historyHeading">
+        <h3 class="case-section__title" id="historyHeading">
+          <span>Complaint History</span>
+        </h3>
+
+        <div class="dc-history-timeline" role="feed" aria-label="Official activity history">
+          {% for entry in staff_history_entries %}
+            <article class="dc-history-item {% if forloop.counter > 8 %}ac-history-older{% endif %}" {% if forloop.counter > 8 %}style="display:none;"{% endif %}>
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:6px;">
+                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
+                  <strong style="color:var(--g8); font-size:14px;">{{ entry.title }}</strong>
+                  {% if entry.history_badge %}
+                    {% if entry.is_current_assignment %}
+                      <span class="badge" style="background:#dcfce7; color:#166534; font-size:11px; font-weight:700;">{{ entry.history_badge }}</span>
+                    {% else %}
+                      <span class="badge" style="background:#f1f5f9; color:#475569; font-size:11px; font-weight:600;">{{ entry.history_badge }}</span>
+                    {% endif %}
+                  {% endif %}
+                </div>
+                <time style="color:var(--m); font-size:12px;">{{ entry.timestamp_pkt }}</time>
+              </div>
+
+              <div class="dc-history-meta">
+                <span>From: <strong>{{ entry.sender_display }}</strong></span>
+                {% if entry.recipient_display %}
+                  <span style="margin-left:8px;">&bull; To: <strong>{{ entry.recipient_display }}</strong></span>
+                {% endif %}
+              </div>
+
+              {% if entry.public_note %}
+                <p style="margin:4px 0 2px; font-size:13px; color:var(--t); line-height:1.5;">
+                  {{ entry.public_note }}
+                </p>
+              {% endif %}
+
+              {% if entry.reassignment_reason %}
+                <div style="margin-top:6px; background:#f8fafc; border:1px solid var(--b); border-radius:6px; padding:8px 10px; font-size:12.5px; color:var(--t); white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;"><strong>Reassignment Reason:</strong> {{ entry.reassignment_reason }}</div>
+              {% endif %}
+
+              {% if entry.has_message %}
+                <div style="margin-top:6px; background:#f8fafc; border-left:3px solid var(--g7); border-radius:0 6px 6px 0; padding:8px 12px; font-size:13px; color:var(--t); line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;"><strong style="color:var(--g8); font-size:12px; display:block; margin-bottom:2px;">{{ entry.staff_label }}:</strong>{{ entry.staff_message }}</div>
+              {% endif %}
+            </article>
+          {% empty %}
+            <p style="color:var(--m); font-size:13.5px; padding:12px 0;">No chronological events recorded yet.</p>
+          {% endfor %}
+        </div>
+
+        {% if staff_history_entries|length > 8 %}
+          <div style="margin-top:14px; text-align:center;">
+            <button type="button" id="btnShowAllHistory" class="btn btn-outline" style="font-size:12.5px; padding:6px 14px;">
+              Show earlier activity ({{ staff_history_entries|length|add:"-8" }} more)
+            </button>
+          </div>
+        {% endif %}
+      </section>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="copy">&copy; 2026 Office of the Deputy Commissioner Mirpur. All rights reserved. &bull; Official Staff Portal</div>
+    </div>
+  </footer>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      // Follow-up instructions toggle
+      const btnAcDirective = document.getElementById('btnToggleAcDirective');
+      const btnCancelAcDirective = document.getElementById('btnCancelAcDirective');
+      const panelAcDirective = document.getElementById('acDirectivePanel');
+
+      if (btnAcDirective && panelAcDirective) {
+        btnAcDirective.addEventListener('click', function() {
+          const isHidden = panelAcDirective.style.display === 'none';
+          panelAcDirective.style.display = isHidden ? 'block' : 'none';
+          if (isHidden) {
+            panelAcDirective.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        });
+      }
+
+      if (btnCancelAcDirective && panelAcDirective) {
+        btnCancelAcDirective.addEventListener('click', function() {
+          panelAcDirective.style.display = 'none';
+        });
+      }
+
+      // Reassignment toggle
+      const btnReassign = document.getElementById('btnToggleReassign');
+      const btnCancelReassign = document.getElementById('btnCancelReassign');
+      const panelReassign = document.getElementById('reassignPanel');
+
+      if (btnReassign && panelReassign) {
+        btnReassign.addEventListener('click', function() {
+          const isHidden = panelReassign.style.display === 'none';
+          panelReassign.style.display = isHidden ? 'block' : 'none';
+          if (isHidden) {
+            panelReassign.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        });
+      }
+
+      if (btnCancelReassign && panelReassign) {
+        btnCancelReassign.addEventListener('click', function() {
+          panelReassign.style.display = 'none';
+        });
+      }
+
+      // Show earlier history entries
+      const btnHistory = document.getElementById('btnShowAllHistory');
+      if (btnHistory) {
+        btnHistory.addEventListener('click', function() {
+          const older = document.querySelectorAll('.ac-history-older');
+          older.forEach(el => el.style.display = 'block');
+          btnHistory.style.display = 'none';
+        });
+      }
+    });
+  </script>
+</body>
+
+</html>

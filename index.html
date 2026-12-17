@@ -1,0 +1,667 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Welcome to Mirpur | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <!-- Landing Screen Hero Stylesheet (Zero external CDNs, fully offline-ready) -->
+  <link rel="stylesheet" href="{% static 'css/landing-hero.css' %}">
+</head>
+<body>
+
+  <!-- ======================================================================
+       SLIDE-IN SIDE NAVIGATION DRAWER (Opened via Top-Left Hamburger)
+       ====================================================================== -->
+  <div class="portal-drawer-backdrop" id="portalDrawerBackdrop" aria-hidden="true"></div>
+  <aside class="portal-drawer" id="portalDrawer" aria-label="Portal Navigation Drawer" aria-hidden="true">
+    <div class="portal-drawer-header">
+      <div class="portal-drawer-brand">
+        <img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&amp;K Seal">
+        <div>
+          <div class="portal-drawer-title">Mirpur Citizen Portal</div>
+          <div class="portal-drawer-sub">Office of the Deputy Commissioner</div>
+        </div>
+      </div>
+      <button class="portal-drawer-close" id="portalDrawerClose" aria-label="Close menu">&times;</button>
+    </div>
+
+    <ul class="portal-drawer-menu">
+      <li class="portal-drawer-item">
+        <a href="{% url 'home' %}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+          <span>Home</span>
+        </a>
+      </li>
+      <li class="portal-drawer-item">
+        <a href="{% url 'complaint' %}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+          <span>File a Public Complaint</span>
+        </a>
+      </li>
+      <li class="portal-drawer-item">
+        <a href="{% url 'track' %}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <span>Track Complaint Status</span>
+        </a>
+      </li>
+      <li class="portal-drawer-item">
+        <a href="{% url 'overseas' %}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
+          <span>Overseas Kashmiris Portal</span>
+        </a>
+      </li>
+      <li class="portal-drawer-item">
+        <a href="{% url 'announcements' %}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 12h-2v-2h2v2zm0-4h-2V6h2v4z"/></svg>
+          <span>Official Announcements</span>
+        </a>
+      </li>
+
+      <li class="portal-drawer-divider"></li>
+
+      <li class="portal-drawer-item">
+        <a href="{% url 'staff_login' %}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/></svg>
+          <span>Administrative Staff Portal</span>
+        </a>
+      </li>
+    </ul>
+
+    <div class="portal-drawer-auth">
+      {% if request.user.is_authenticated %}
+        {% if request.user.role == 'CITIZEN' %}
+          <a href="{% url 'citizen_dashboard' %}" class="portal-drawer-btn portal-btn-primary">My Citizen Dashboard</a>
+        {% else %}
+          <a href="{% url 'staff_dashboard' %}" class="portal-drawer-btn portal-btn-primary">Officer Dashboard</a>
+        {% endif %}
+      {% else %}
+        <a href="{% url 'login' %}" class="portal-drawer-btn portal-btn-primary">Sign in</a>
+        <a href="{% url 'register' %}" class="portal-drawer-btn portal-btn-outline">Register Account</a>
+      {% endif %}
+    </div>
+  </aside>
+
+  <!-- ======================================================================
+       MAIN FULL-VIEWPORT HERO SCREEN (No page scroll on desktop)
+       ====================================================================== -->
+  <main class="portal-hero-screen" role="main">
+    <div class="portal-content-layer">
+
+      <!-- ------------------------------------------------------------------
+           1. TOP BAR (Hamburger, Hanging Center Emblem, Search Bar)
+           ------------------------------------------------------------------ -->
+      <header class="portal-topbar">
+        <!-- Left: Hamburger Menu Icon -->
+        <button class="portal-menu-btn" id="portalMenuBtn" aria-label="Open Navigation Drawer" title="Menu">
+          <span class="portal-menu-bar"></span>
+          <span class="portal-menu-bar"></span>
+          <span class="portal-menu-bar"></span>
+        </button>
+
+        <!-- Center: Circular Mirpur Emblem hanging from top edge -->
+        <a href="{% url 'home' %}" class="portal-emblem-container" title="Mirpur Citizen Portal Home" aria-label="Mirpur Citizen Portal">
+          <div class="portal-emblem-string"></div>
+          <div class="portal-emblem-circle">
+            <img src="{% static 'assets/kashmir-logo.png' %}" alt="Mirpur Official Emblem">
+          </div>
+        </a>
+
+        <!-- Right: Rounded Search Bar -->
+        <div class="portal-search-wrap">
+          <form class="portal-search-form" action="{% url 'announcements' %}" method="get" role="search">
+            <input
+              type="search"
+              name="q"
+              class="portal-search-input"
+              placeholder="Search a service, department, permit, payment etc"
+              aria-label="Search services"
+              autocomplete="off"
+            >
+            <button type="submit" class="portal-search-btn" aria-label="Submit search">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+              </svg>
+            </button>
+          </form>
+        </div>
+      </header>
+
+      <!-- ------------------------------------------------------------------
+           2. CENTER HEADING & TAGLINE
+           ------------------------------------------------------------------ -->
+      <section class="portal-hero-center" aria-label="Welcome Introduction">
+        <h1 class="portal-hero-title">WELCOME TO MIRPUR</h1>
+        <p class="portal-hero-tagline">Your city, your services, one portal</p>
+      </section>
+
+      <!-- ------------------------------------------------------------------
+           3. ROW OF 5 ROUNDED SERVICE CARDS (CAROUSEL)
+           ------------------------------------------------------------------ -->
+      <section class="portal-cards-wrapper" id="portalCardsWrapper" aria-label="Popular Civic Services">
+        <!-- Previous Arrow -->
+        <button class="portal-carousel-arrow portal-arrow-prev" id="portalCardsPrev" aria-label="Previous service cards">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/>
+          </svg>
+        </button>
+
+        <!-- 5 Cards Track -->
+        <div class="portal-cards-track">
+          <!-- Card 1: Report an Issue -->
+          <a href="{% url 'complaint' %}" class="portal-card portal-card-1">
+            <div class="portal-card-top">
+              <div class="portal-card-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+              </div>
+              <h2 class="portal-card-title">Report an Issue</h2>
+              <p class="portal-card-desc">Lodge public complaints, civic issues, and municipal grievances with direct tracking.</p>
+            </div>
+            <div>
+              <div class="portal-card-divider"></div>
+              <div class="portal-card-bottom">
+                <span>See Details</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+              </div>
+            </div>
+          </a>
+
+          <!-- Card 2: Pay Bills & Taxes -->
+          <a href="{% url 'track' %}" class="portal-card portal-card-2">
+            <div class="portal-card-top">
+              <div class="portal-card-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>
+              </div>
+              <h2 class="portal-card-title">Pay Bills &amp; Taxes</h2>
+              <p class="portal-card-desc">Online property taxes, municipal dues, token tax, and utility bill collections.</p>
+            </div>
+            <div>
+              <div class="portal-card-divider"></div>
+              <div class="portal-card-bottom">
+                <span>See Details</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+              </div>
+            </div>
+          </a>
+
+          <!-- Card 3: Permits & Licenses -->
+          <a href="{% url 'complaint' %}" class="portal-card portal-card-3">
+            <div class="portal-card-top">
+              <div class="portal-card-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/></svg>
+              </div>
+              <h2 class="portal-card-title">Permits &amp; Licenses</h2>
+              <p class="portal-card-desc">Domicile certificates, building permits, commercial licenses, and vehicle clearances.</p>
+            </div>
+            <div>
+              <div class="portal-card-divider"></div>
+              <div class="portal-card-bottom">
+                <span>See Details</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+              </div>
+            </div>
+          </a>
+
+          <!-- Card 4: Public Services -->
+          <a href="{% url 'overseas' %}" class="portal-card portal-card-4">
+            <div class="portal-card-top">
+              <div class="portal-card-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+              </div>
+              <h2 class="portal-card-title">Public Services</h2>
+              <p class="portal-card-desc">Health advisories, public transport routes, school admissions, and emergency helplines.</p>
+            </div>
+            <div>
+              <div class="portal-card-divider"></div>
+              <div class="portal-card-bottom">
+                <span>See Details</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+              </div>
+            </div>
+          </a>
+
+          <!-- Card 5: Council & Records -->
+          <a href="{% url 'announcements' %}" class="portal-card portal-card-5">
+            <div class="portal-card-top">
+              <div class="portal-card-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/></svg>
+              </div>
+              <h2 class="portal-card-title">Council &amp; Records</h2>
+              <p class="portal-card-desc">Tehsil administration, land registries, district gazettes, and official notifications.</p>
+            </div>
+            <div>
+              <div class="portal-card-divider"></div>
+              <div class="portal-card-bottom">
+                <span>See Details</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+              </div>
+            </div>
+          </a>
+        </div>
+
+        <!-- Next Arrow -->
+        <button class="portal-carousel-arrow portal-arrow-next" id="portalCardsNext" aria-label="Next service cards">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/>
+          </svg>
+        </button>
+      </section>
+
+      <!-- ------------------------------------------------------------------
+           4. ANNOUNCEMENTS BAR
+           ------------------------------------------------------------------ -->
+      <section class="portal-announcements-bar" aria-label="Latest Announcements">
+        <div class="portal-announcements-tab">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 12h-2v-2h2v2zm0-4h-2V6h2v4z"/>
+          </svg>
+          <span>Announcements</span>
+        </div>
+        <div class="portal-announcements-strip">
+          <a href="{% url 'announcements' %}" class="portal-announcement-ticker" id="portalAnnouncementTicker">
+            Annual Land Record Computerization &amp; Tehsil Verification Schedule 2026
+          </a>
+          <div class="portal-announcement-actions">
+            <div class="portal-announcement-nav">
+              <button class="portal-announcement-btn" id="portalAnnPrev" aria-label="Previous announcement">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+              </button>
+              <button class="portal-announcement-btn" id="portalAnnNext" aria-label="Next announcement">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+              </button>
+            </div>
+            <a href="{% url 'announcements' %}" class="portal-announcement-seeall">See All</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- ------------------------------------------------------------------
+           5. NOTICE CARD (White rounded card with thumbnail & Read More)
+           ------------------------------------------------------------------ -->
+      <section class="portal-notice-card" aria-label="Featured District Notice">
+        <div class="portal-notice-left">
+          <div class="portal-notice-dots" aria-hidden="true">
+            <span class="portal-notice-dot active"></span>
+            <span class="portal-notice-dot"></span>
+            <span class="portal-notice-dot"></span>
+          </div>
+          <div class="portal-notice-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+            </svg>
+          </div>
+          <a href="{% url 'announcements' %}" class="portal-notice-text" id="portalNoticeText">
+            Citizen Advisory - Guidelines for Online Land Record Verification &amp; Domicile Issuance
+          </a>
+        </div>
+        <a href="{% url 'announcements' %}" class="portal-notice-link" id="portalNoticeLink">
+          <span>Read More &rarr;</span>
+        </a>
+      </section>
+
+      <!-- ------------------------------------------------------------------
+           6. PUBLIC COMPLAINTS AND RESOLUTION STATISTICS & TRANSPARENCY BAR CHART
+           ------------------------------------------------------------------ -->
+      <section class="portal-stats-section" id="statistics" aria-labelledby="statsHeading">
+        <div class="portal-stats-container">
+
+          <!-- Section Header & Controls -->
+          <div class="portal-stats-header">
+            <div class="portal-stats-heading-group">
+              <div class="portal-stats-badge">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+                <span>OFFICIAL DISTRICT TRANSPARENCY</span>
+              </div>
+              <h2 id="statsHeading" class="portal-stats-title">Public Complaints and Resolution Statistics</h2>
+              <p class="portal-stats-subtitle">
+                Authoritative figures reflecting official complaint records registered through the portal and resolutions officially approved by the Deputy Commissioner (DC) Mirpur.
+              </p>
+            </div>
+
+            <!-- Month/Year Period Filter -->
+            <div class="portal-stats-filter-wrap">
+              <label for="statsPeriodSelect" class="portal-stats-filter-label">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/></svg>
+                <span>Reporting Period:</span>
+              </label>
+              <div class="portal-stats-select-wrapper">
+                <select id="statsPeriodSelect" class="portal-stats-select" aria-label="Select reporting period">
+                  <option value="" {% if not stats.selected_year %}selected{% endif %}>All Time (Consolidated)</option>
+                  {% for p in stats.periods %}
+                    <option value="{{ p.value }}" {% if stats.selected_year and stats.selected_year|stringformat:"s" == p.year|stringformat:"s" and stats.selected_month|stringformat:"s" == p.month|stringformat:"s" %}selected{% endif %}>
+                      {{ p.label }}
+                    </option>
+                  {% endfor %}
+                </select>
+                <div class="portal-stats-select-arrow" aria-hidden="true">&#9662;</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4 Metric Highlight Cards -->
+          <div class="portal-stats-metrics-grid">
+            <!-- Card 1: Total Received -->
+            <div class="portal-metric-card metric-total">
+              <div class="portal-metric-header">
+                <span class="portal-metric-name">Total Complaints Received</span>
+                <span class="portal-metric-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h2v7H7zm4-3h2v10h-2zm4 6h2v4h-2z"/></svg>
+                </span>
+              </div>
+              <div class="portal-metric-val" id="metricTotalVal">{{ stats.total }}</div>
+              <div class="portal-metric-footer">
+                <span class="portal-metric-subtext">Officially registered portal complaints</span>
+              </div>
+            </div>
+
+            <!-- Card 2: Resolved & Approved -->
+            <div class="portal-metric-card metric-resolved">
+              <div class="portal-metric-header">
+                <span class="portal-metric-name">Resolved and Approved</span>
+                <span class="portal-metric-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/></svg>
+                </span>
+              </div>
+              <div class="portal-metric-val" id="metricResolvedVal">{{ stats.resolved }}</div>
+              <div class="portal-metric-footer">
+                <span class="portal-metric-badge" id="metricResolutionRateBadge">{{ stats.resolution_rate }} Rate</span>
+                <span class="portal-metric-subtext">Strictly Deputy Commissioner approved</span>
+              </div>
+            </div>
+
+            <!-- Card 3: In Progress -->
+            <div class="portal-metric-card metric-progress">
+              <div class="portal-metric-header">
+                <span class="portal-metric-name">In Progress</span>
+                <span class="portal-metric-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>
+                </span>
+              </div>
+              <div class="portal-metric-val" id="metricProgressVal">{{ stats.in_progress }}</div>
+              <div class="portal-metric-footer">
+                <span class="portal-metric-subtext">Active inquiry or pending DC review</span>
+              </div>
+            </div>
+
+            <!-- Card 4: Pending -->
+            <div class="portal-metric-card metric-pending">
+              <div class="portal-metric-header">
+                <span class="portal-metric-name">Pending</span>
+                <span class="portal-metric-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
+                </span>
+              </div>
+              <div class="portal-metric-val" id="metricPendingVal">{{ stats.pending }}</div>
+              <div class="portal-metric-footer">
+                <span class="portal-metric-subtext">Awaiting administrative assignment</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Chart Display Panel -->
+          <div class="portal-chart-panel" id="portalChartPanel">
+
+            <!-- Honest Empty State when has_records is False -->
+            <div class="portal-stats-empty-state {% if stats.has_records %}portal-hidden{% endif %}" id="statsEmptyState">
+              <div class="portal-empty-card">
+                <div class="portal-empty-icon-wrap">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+                </div>
+                <h3 class="portal-empty-title">Official Complaint Statistics Notice</h3>
+                <p class="portal-empty-text">
+                  Official complaint statistics will be displayed here when the complaint-processing system becomes available.
+                </p>
+                <div class="portal-empty-meta">
+                  <span id="emptyStateBaseline">Current Baseline: 0 registered records in system</span>
+                  <span class="portal-empty-pill">Zero Data Fabrication Guarantee</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Active Chart Container (Rendered even in empty state with 0 scale, toggled gracefully) -->
+            <div class="portal-barchart-container" id="statsChartContainer" {% if not stats.has_records %}style="opacity: 0.35; pointer-events: none;"{% endif %}>
+              <div class="portal-chart-header-row">
+                <div class="portal-chart-title-area">
+                  <span class="portal-chart-label">Complaint Distribution by Operational Status</span>
+                  <span class="portal-chart-period-badge" id="statsPeriodLabel">{{ stats.period_label }}</span>
+                </div>
+                <!-- Interactive Chart Legends -->
+                <div class="portal-chart-legends" role="list" aria-label="Status Categories">
+                  <div class="portal-legend-item" role="listitem">
+                    <span class="portal-legend-dot legend-total"></span>
+                    <span>Total Received</span>
+                  </div>
+                  <div class="portal-legend-item" role="listitem">
+                    <span class="portal-legend-dot legend-resolved"></span>
+                    <span>Resolved &amp; DC Approved</span>
+                  </div>
+                  <div class="portal-legend-item" role="listitem">
+                    <span class="portal-legend-dot legend-progress"></span>
+                    <span>In Progress</span>
+                  </div>
+                  <div class="portal-legend-item" role="listitem">
+                    <span class="portal-legend-dot legend-pending"></span>
+                    <span>Pending</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Bar Chart Visual Workspace -->
+              <div class="portal-chart-visual" role="region" aria-label="Transparency Bar Chart">
+                <!-- Grid background lines -->
+                <div class="portal-chart-grid" aria-hidden="true">
+                  <div class="portal-grid-line"><span class="grid-val" id="gridVal100">100%</span></div>
+                  <div class="portal-grid-line"><span class="grid-val" id="gridVal75">75%</span></div>
+                  <div class="portal-grid-line"><span class="grid-val" id="gridVal50">50%</span></div>
+                  <div class="portal-grid-line"><span class="grid-val" id="gridVal25">25%</span></div>
+                  <div class="portal-grid-line baseline"><span class="grid-val">0</span></div>
+                </div>
+
+                <!-- 4 Interactive Columns -->
+                <div class="portal-chart-bars-wrap">
+
+                  <!-- Bar 1: Total Received -->
+                  <div class="portal-bar-col" data-status="total" data-label="Total Complaints Received" data-value="{{ stats.total }}" data-pct="100%" tabindex="0">
+                    <div class="portal-bar-value-top" id="barValTopTotal">{{ stats.total }}</div>
+                    <div class="portal-bar-track">
+                      <div class="portal-bar-fill bar-total" id="barFillTotal" style="height: {% if stats.total > 0 %}100%{% else %}4%{% endif %};">
+                        <span class="portal-bar-inner-val" id="barInnerValTotal">{{ stats.total }}</span>
+                      </div>
+                    </div>
+                    <div class="portal-bar-caption">
+                      <span class="portal-bar-caption-name">Total Received</span>
+                      <span class="portal-bar-caption-pct">100%</span>
+                    </div>
+                  </div>
+
+                  <!-- Bar 2: Resolved & Approved -->
+                  <div class="portal-bar-col" data-status="resolved" data-label="Resolved and Approved" data-value="{{ stats.resolved }}" data-pct="{{ stats.resolution_rate }}" tabindex="0">
+                    <div class="portal-bar-value-top" id="barValTopResolved">{{ stats.resolved }}</div>
+                    <div class="portal-bar-track">
+                      <div class="portal-bar-fill bar-resolved" id="barFillResolved" style="height: {% if stats.total > 0 %}{% widthratio stats.resolved stats.total 100 %}%{% else %}4%{% endif %};">
+                        <span class="portal-bar-inner-val" id="barInnerValResolved">{{ stats.resolved }}</span>
+                      </div>
+                    </div>
+                    <div class="portal-bar-caption">
+                      <span class="portal-bar-caption-name">Resolved &amp; Approved</span>
+                      <span class="portal-bar-caption-pct" id="barPctResolved">{{ stats.resolution_rate }}</span>
+                    </div>
+                  </div>
+
+                  <!-- Bar 3: In Progress -->
+                  <div class="portal-bar-col" data-status="in_progress" data-label="In Progress / Inquiry" data-value="{{ stats.in_progress }}" data-pct="{% if stats.total > 0 %}{% widthratio stats.in_progress stats.total 100 %}%{% else %}0%{% endif %}" tabindex="0">
+                    <div class="portal-bar-value-top" id="barValTopProgress">{{ stats.in_progress }}</div>
+                    <div class="portal-bar-track">
+                      <div class="portal-bar-fill bar-progress" id="barFillProgress" style="height: {% if stats.total > 0 %}{% widthratio stats.in_progress stats.total 100 %}%{% else %}4%{% endif %};">
+                        <span class="portal-bar-inner-val" id="barInnerValProgress">{{ stats.in_progress }}</span>
+                      </div>
+                    </div>
+                    <div class="portal-bar-caption">
+                      <span class="portal-bar-caption-name">In Progress</span>
+                      <span class="portal-bar-caption-pct" id="barPctProgress">{% if stats.total > 0 %}{% widthratio stats.in_progress stats.total 100 %}%{% else %}0%{% endif %}</span>
+                    </div>
+                  </div>
+
+                  <!-- Bar 4: Pending -->
+                  <div class="portal-bar-col" data-status="pending" data-label="Pending Action" data-value="{{ stats.pending }}" data-pct="{% if stats.total > 0 %}{% widthratio stats.pending stats.total 100 %}%{% else %}0%{% endif %}" tabindex="0">
+                    <div class="portal-bar-value-top" id="barValTopPending">{{ stats.pending }}</div>
+                    <div class="portal-bar-track">
+                      <div class="portal-bar-fill bar-pending" id="barFillPending" style="height: {% if stats.total > 0 %}{% widthratio stats.pending stats.total 100 %}%{% else %}4%{% endif %};">
+                        <span class="portal-bar-inner-val" id="barInnerValPending">{{ stats.pending }}</span>
+                      </div>
+                    </div>
+                    <div class="portal-bar-caption">
+                      <span class="portal-bar-caption-name">Pending</span>
+                      <span class="portal-bar-caption-pct" id="barPctPending">{% if stats.total > 0 %}{% widthratio stats.pending stats.total 100 %}%{% else %}0%{% endif %}</span>
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+
+              <!-- Floating Tooltip for mouse hover / keyboard focus -->
+              <div class="portal-chart-tooltip" id="chartTooltip" aria-hidden="true">
+                <div class="portal-tooltip-title" id="tooltipTitle">Status</div>
+                <div class="portal-tooltip-body" id="tooltipBody">0 cases</div>
+              </div>
+
+            </div>
+
+          </div>
+
+          <!-- Administrative Workflow Integrity & Privacy Notice -->
+          <div class="portal-stats-footer-note">
+            <div class="portal-note-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-1 6h2v2h-2V7zm0 4h2v6h-2v-6z"/></svg>
+            </div>
+            <div class="portal-note-content">
+              <strong>Official Complaint Resolution Standard:</strong>
+              In accordance with district governance protocols (Citizen &rarr; DC &rarr; AC &rarr; Tehsildar &rarr; Resolution Report &rarr; DC Approval), a complaint is counted as officially resolved <em>only after the Deputy Commissioner (DC) formally reviews and approves the resolution</em>. Reports under inquiry or awaiting DC sign-off remain strictly classified as In Progress. All figures represent aggregate public data; individual citizen identities and complaint contents remain strictly confidential.
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           4. IMPORTANT GUIDELINES FOR CITIZENS (Instruction Cards)
+           Directly below complaints statistics and charts
+           ================================================================== -->
+      {% include 'includes/citizen_guidelines.html' %}
+
+      <!-- ------------------------------------------------------------------
+           7. BOTTOM QUICK LINKS & CREDITS
+           ------------------------------------------------------------------ -->
+      <footer class="portal-bottom-bar" role="contentinfo">
+        <!-- Row 1: Quick Links -->
+        <div class="portal-quicklinks-row">
+          <span class="portal-quicklinks-title">Quick Links</span>
+          <a href="#" class="portal-quicklink-item">Departments</a>
+          <a href="#" class="portal-quicklink-item">Tenders &amp; RFPs</a>
+          <a href="#" class="portal-quicklink-item">Jobs &amp; Careers</a>
+          <a href="{% url 'announcements' %}" class="portal-quicklink-item">Notifications</a>
+          <a href="#" class="portal-quicklink-item">Help &amp; FAQs</a>
+        </div>
+
+        <!-- Row 2: Secondary Links, Language Selector, and Copyright Credits -->
+        <div class="portal-credits-row">
+          <div class="portal-credits-left">
+            <a href="#">About Us</a>
+            <a href="#">Events</a>
+            <a href="{% url 'complaint' %}">Help/Complaints</a>
+            <div class="portal-lang-select-wrap">
+              <select class="portal-lang-select" aria-label="Select Portal Language">
+                <option value="en" selected>English &#9662;</option>
+                <option value="ur">اردو (Urdu)</option>
+              </select>
+            </div>
+          </div>
+          <div class="portal-credits-right">
+            <a href="#">Privacy Policy</a>
+            <a href="#">Terms &amp; Conditions</a>
+            <span>&copy; 2026 Office of the Deputy Commissioner Mirpur. All rights reserved.</span>
+          </div>
+        </div>
+      </footer>
+
+    </div>
+
+    <!-- --------------------------------------------------------------------
+         7. FLOATING ROUND SHORTCUT BUTTON (Fixed Right Edge)
+         -------------------------------------------------------------------- -->
+    <a href="#" class="portal-floating-tv" title="Official Mirpur Media / Video Channel" aria-label="Official Mirpur Video Channel">
+      <div class="portal-tv-circle">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M10 15l5.19-3L10 9v6m11.56-7.83c.13.47.22 1.1.28 1.9.07.8.1 1.49.1 2.09L22 12c0 2.19-.16 3.8-.44 4.83-.25.9-.83 1.48-1.73 1.73-.47.13-1.33.22-2.65.28-1.3.07-2.49.1-3.59.1L12 19c-4.19 0-6.8-.16-7.83-.44-.9-.25-1.48-.83-1.73-1.73-.13-.47-.22-1.1-.28-1.9-.07-.8-.1-1.49-.1-2.09L2 12c0-2.19.16-3.8.44-4.83.25-.9.83-1.48 1.73-1.73.47-.13 1.33-.22 2.65-.28 1.3-.07 2.49-.1 3.59-.1L12 5c4.19 0 6.8.16 7.83.44.9.25 1.48.83 1.73 1.73z"/>
+        </svg>
+      </div>
+      <span class="portal-tv-label">MIRPUR TV</span>
+    </a>
+  </main>
+
+  <!-- Accessible Modal: Citizen Policy -->
+  <div class="portal-modal-backdrop" id="modalCitizenPolicy" role="dialog" aria-modal="true" aria-labelledby="modalCitizenPolicyTitle" aria-describedby="modalCitizenPolicyDesc" hidden>
+    <div class="portal-modal-card" style="max-width: 700px;">
+      <div class="portal-modal-header">
+        <div class="portal-modal-header-text">
+          <div class="glass-badge badge-green">GOVERNMENT DIRECTIVE</div>
+          <h3 id="modalCitizenPolicyTitle" class="portal-modal-title">Citizen Guidelines &amp; Redressal Policy</h3>
+          <p id="modalCitizenPolicyDesc" class="portal-modal-subtitle">Official standards, verification procedures, and legal framework — Office of the Deputy Commissioner, Mirpur.</p>
+        </div>
+        <button type="button" class="portal-modal-close-btn" data-modal-close aria-label="Close citizen policy dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </div>
+
+      <div class="portal-modal-body" style="gap: 16px;">
+        <div class="portal-modal-callout">
+          <div class="callout-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+          </div>
+          <div class="callout-content">
+            <strong>Public Service Integrity Framework</strong>
+            <p>The DC Mirpur Citizen Portal is a solemn administrative conduit between residents and the district government. Strict compliance with identity and petition standards ensures rapid, fair adjudication for all.</p>
+          </div>
+        </div>
+
+        <div>
+          <h4 style="font-family: var(--font-heading); color: #86efac; font-size: 15px; margin-bottom: 8px;">1. Account Registration Standards</h4>
+          <ul class="portal-modal-checklist">
+            <li><span><strong>Identity Authenticity:</strong> All citizen accounts require a legitimate full name and CNIC number verified against NADRA records.</span></li>
+            <li><span><strong>Active Contact:</strong> A functioning, personal mobile number is mandatory to receive official case updates and inquiry notices.</span></li>
+            <li><span><strong>Anti-Impersonation:</strong> Creation of accounts using unauthorized third-party credentials will lead to immediate administrative deactivation after checking.</span></li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 style="font-family: var(--font-heading); color: #7dd3fc; font-size: 15px; margin-bottom: 8px;">2. Complaint Submission &amp; Veracity</h4>
+          <ul class="portal-modal-checklist">
+            <li><span><strong>Clear Particulars:</strong> Petitioners must clearly describe the problem, precise geographic location, and all relevant details.</span></li>
+            <li><span><strong>Genuine Evidence:</strong> Any uploaded photographs or documents must be authentic. Officers inspect all attachments before initiating field inquiries.</span></li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 style="font-family: var(--font-heading); color: #fde047; font-size: 15px; margin-bottom: 8px;">3. Legal Action &amp; Statutory Fine Policy</h4>
+          <ul class="portal-modal-checklist">
+            <li><span><strong>Rejection of False Complaints:</strong> Frivolous, fabricated, or malicious petitions will be summarily rejected by the district office.</span></li>
+            <li><span><strong>Proposed Legal Fine:</strong> A proposed fine of Rs. 5,000 to Rs. 50,000 may apply only if approved by the competent authority and allowed by law. <em>Any fine will be imposed only where authorized by applicable law.</em></span></li>
+            <li><span><strong>Right to Explain / Due Process:</strong> You will be given a chance to explain your position according to the applicable legal process before any final administrative determination.</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="portal-modal-footer">
+        <button type="button" class="portal-modal-btn btn-secondary" data-modal-close>Close Policy</button>
+        <a href="{% url 'register' %}" class="portal-modal-btn btn-primary">
+          <span>Register Account</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Componentized JavaScript Controller -->
+  <script src="{% static 'js/landing-hero.js' %}"></script>
+</body>
+</html>

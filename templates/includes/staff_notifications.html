@@ -1,0 +1,175 @@
+{% load static %}
+<script src="{% static 'js/csrf-sync.js' %}"></script>
+<div class="notif-wrapper" style="position:relative; display:inline-block; margin-left:14px; vertical-align:middle;">
+  <button id="notifBellBtn" type="button" aria-label="Portal notifications" aria-controls="notifDropdown" aria-expanded="false" style="background:transparent; border:none; cursor:pointer; position:relative; padding:6px; color:#ffffff; display:inline-flex; align-items:center; justify-content:center; border-radius:6px; transition:background-color 0.15s ease, opacity 0.15s ease;" title="Portal Notifications">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;">
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+    </svg>
+    <span id="notifBadge" style="display:none; position:absolute; top:0; right:0; background:#EF4444; color:#ffffff; font-size:10px; font-weight:700; border-radius:10px; padding:1px 5px; min-width:16px; text-align:center; border:1px solid #fff;">0</span>
+  </button>
+
+  <div id="notifDropdown" class="staff-notif-panel" role="region" aria-label="Portal notifications" tabindex="-1" hidden>
+    <div class="staff-notif-header">
+      <strong style="color:var(--g8); font-size:13px;">In-App Notifications</strong>
+      <span id="notifCountLabel" style="font-size:11.5px; color:var(--m);">0 unread</span>
+    </div>
+    <div id="notifList" class="staff-notif-list">
+      <div style="padding:16px; text-align:center; color:var(--m); font-size:13px;">Loading alerts...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const bell = document.getElementById('notifBellBtn');
+  const dropdown = document.getElementById('notifDropdown');
+  const badge = document.getElementById('notifBadge');
+  const countLabel = document.getElementById('notifCountLabel');
+  const list = document.getElementById('notifList');
+
+  if (!bell || !dropdown) return;
+
+  document.body.appendChild(dropdown);
+
+  function positionDropdown() {
+    if (dropdown.hidden) return;
+
+    const viewportPadding = 12;
+    const panelWidth = Math.max(0, Math.min(360, window.innerWidth - viewportPadding * 2));
+    dropdown.style.width = panelWidth + 'px';
+    dropdown.style.maxHeight = Math.max(0, Math.min(420, window.innerHeight - viewportPadding * 2)) + 'px';
+
+    const bellRect = bell.getBoundingClientRect();
+    const panelHeight = dropdown.getBoundingClientRect().height;
+    const minLeft = viewportPadding;
+    const maxLeft = Math.max(minLeft, window.innerWidth - panelWidth - viewportPadding);
+    const left = Math.min(maxLeft, Math.max(minLeft, bellRect.left));
+    const belowTop = bellRect.bottom + 8;
+    const aboveTop = bellRect.top - panelHeight - 8;
+    const maxTop = Math.max(viewportPadding, window.innerHeight - panelHeight - viewportPadding);
+    let top = belowTop;
+    if (belowTop + panelHeight > window.innerHeight - viewportPadding || belowTop < viewportPadding) {
+      top = aboveTop >= viewportPadding ? aboveTop : viewportPadding;
+    }
+    top = Math.min(maxTop, Math.max(viewportPadding, top));
+
+    dropdown.style.left = left + 'px';
+    dropdown.style.top = top + 'px';
+  }
+
+  function closeDropdown(returnFocus) {
+    dropdown.hidden = true;
+    bell.setAttribute('aria-expanded', 'false');
+    if (returnFocus) bell.focus();
+  }
+
+  bell.addEventListener('click', function(e) {
+    e.stopPropagation();
+    if (!dropdown.hidden) {
+      closeDropdown(false);
+      return;
+    }
+
+    dropdown.hidden = false;
+    bell.setAttribute('aria-expanded', 'true');
+    positionDropdown();
+    const firstItem = list.querySelector('.notif-item');
+    (firstItem || dropdown).focus();
+  });
+
+  document.addEventListener('pointerdown', function(e) {
+    if (!dropdown.hidden && !dropdown.contains(e.target) && !bell.contains(e.target)) {
+      closeDropdown(false);
+    }
+  });
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && !dropdown.hidden) {
+      e.preventDefault();
+      closeDropdown(true);
+    }
+  });
+
+  window.addEventListener('resize', positionDropdown);
+  window.addEventListener('scroll', positionDropdown, true);
+
+  function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+      const cookies = document.cookie.split(';');
+      for (let i = 0; i < cookies.length; i++) {
+        const cookie = cookies[i].trim();
+        if (cookie.substring(0, name.length + 1) === (name + '=')) {
+          cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+          break;
+        }
+      }
+    }
+    return cookieValue;
+  }
+
+  function loadNotifications() {
+    fetch('/api/notifications/')
+      .then(r => r.json())
+      .then(data => {
+        if (data.unread_count > 0) {
+          badge.textContent = data.unread_count > 99 ? '99+' : data.unread_count;
+          badge.style.display = 'inline-block';
+          countLabel.textContent = data.unread_count + ' unread';
+        } else {
+          badge.style.display = 'none';
+          countLabel.textContent = '0 unread';
+        }
+
+        if (!data.notifications || data.notifications.length === 0) {
+          list.innerHTML = '<div style="padding:16px; text-align:center; color:var(--m); font-size:13px;">No notifications.</div>';
+          return;
+        }
+
+        list.innerHTML = data.notifications.map(n => `
+          <div class="notif-item${n.is_read ? ' is-read' : ' is-unread'}" data-id="${n.id}" role="button" tabindex="0" aria-label="${escapeHtml(n.title)}">
+            <div class="notif-item-title">
+              <strong>${escapeHtml(n.title)}</strong>
+              ${!n.is_read ? '<span style="width:7px; height:7px; border-radius:50%; background:var(--g7); display:inline-block;"></span>' : ''}
+            </div>
+            <p>${escapeHtml(n.message)}</p>
+            <div class="notif-item-date">${escapeHtml(n.created_at)}</div>
+          </div>
+        `).join('');
+
+        list.querySelectorAll('.notif-item').forEach(item => {
+          function markAsRead() {
+            const notifId = this.getAttribute('data-id');
+            fetch('/api/notifications/' + notifId + '/read/', {
+              method: 'POST',
+              headers: {'X-CSRFToken': getCookie('csrftoken')}
+            }).then(() => loadNotifications());
+          }
+
+          item.addEventListener('click', markAsRead);
+          item.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              markAsRead.call(this);
+            }
+          });
+        });
+
+        if (!dropdown.hidden) positionDropdown();
+      })
+      .catch(err => {
+        console.error('Failed to load notifications', err);
+      });
+  }
+
+  function escapeHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  loadNotifications();
+  // Poll every 30 seconds for live updates
+  setInterval(loadNotifications, 30000);
+})();
+</script>

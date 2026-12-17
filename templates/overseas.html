@@ -1,0 +1,364 @@
+{% extends 'citizen/base.html' %}
+{% load static %}
+
+{% block title %}Overseas Portal | Mirpur Citizen Portal{% endblock %}
+{% block citizen_header_subtitle %}Verified Citizen Account{% endblock %}
+
+{% block extra_css %}
+<style>
+  .complaint-card {
+    max-width: 860px;
+    background: var(--w);
+    border: 1px solid var(--b);
+    border-radius: var(--r);
+    padding: 28px;
+    box-shadow: var(--sh);
+  }
+  .complaint-heading {
+    color: var(--g8);
+    font-size: 22px;
+    margin-bottom: 6px;
+  }
+  .complaint-sub {
+    color: var(--m);
+    font-size: 14.5px;
+    margin-bottom: 22px;
+    line-height: 1.5;
+  }
+  .form-error-banner {
+    background: #FEF2F2;
+    border: 1px solid #FCA5A5;
+    border-left: 4px solid var(--bad);
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin-bottom: 22px;
+    color: #991B1B;
+    font-size: 14px;
+  }
+  .field-error {
+    color: var(--bad);
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: 4px;
+    display: block;
+  }
+  .conditional-field {
+    background: #F5FBF7;
+    border: 1px dashed var(--b);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-top: 10px;
+    margin-bottom: 16px;
+    transition: all 0.25s ease;
+  }
+  .tehsil-empty-state {
+    font-size: 13px;
+    color: var(--m);
+    font-style: italic;
+    margin-top: 4px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="complaint-card">
+  <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:6px;">
+    <h2 class="complaint-heading" style="margin:0;">Overseas Kashmiris Complaint Portal</h2>
+    <span class="badge b-overseas">Overseas Channel</span>
+  </div>
+  <p class="complaint-sub">
+    Submit grievances concerning Mirpur or your local area from anywhere in the world. Submissions enter the Deputy Commissioner (DC) Mirpur workflow for review and field inquiry.
+  </p>
+
+  {% if form.errors or form.non_field_errors %}
+    <div class="form-error-banner">
+      {% if form.non_field_errors %}
+        {% for error in form.non_field_errors %}
+          <p style="margin:0 0 4px 0;">{{ error }}</p>
+        {% endfor %}
+      {% else %}
+        <p style="margin:0;">Please correct the highlighted fields below and resubmit your overseas complaint.</p>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <form method="POST" action="{% url 'overseas' %}" id="overseasComplaintForm" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+
+    <!-- Overseas Applicant Snapshot -->
+    <fieldset>
+      <legend>Applicant &amp; Overseas Contact Details</legend>
+      <div class="form-row">
+        <div class="field">
+          <label for="id_applicant_name">Full Name</label>
+          <input
+            type="text"
+            name="applicant_name"
+            id="id_applicant_name"
+            class="auth-input"
+            value="{{ form.applicant_name.value|default:request.user.full_name }}"
+            readonly
+            aria-readonly="true"
+            style="background:#F8FAFC; color:#334155; font-weight:600; cursor:not-allowed;"
+          >
+          <small style="color:var(--m); font-size:12px; display:block; margin-top:4px;">
+            Prefilled from your verified citizen account (read-only).
+          </small>
+          {% if form.applicant_name.errors %}
+            <span class="field-error">{{ form.applicant_name.errors.0 }}</span>
+          {% endif %}
+        </div>
+        <div class="field">
+          <label for="id_nicop_passport_no">NICOP / Passport No. <span style="color:var(--bad);">*</span></label>
+          <input type="text" name="nicop_passport_no" id="id_nicop_passport_no" class="auth-input" value="{{ form.nicop_passport_no.value|default:'' }}" required placeholder="13-digit NICOP or Passport number">
+          {% if form.nicop_passport_no.errors %}
+            <span class="field-error">{{ form.nicop_passport_no.errors.0 }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label for="id_country">Country of Residence <span style="color:var(--bad);">*</span></label>
+          <select name="country" id="id_country" class="auth-input" required>
+            {% for value, label in form.fields.country.choices %}
+              <option value="{{ value }}" {% if form.country.value|stringformat:"s" == value|stringformat:"s" %}selected{% endif %}>
+                {{ label }}
+              </option>
+            {% endfor %}
+          </select>
+          {% if form.country.errors %}
+            <span class="field-error">{{ form.country.errors.0 }}</span>
+          {% endif %}
+        </div>
+        <div class="field">
+          <label for="id_city">City <span style="color:var(--bad);">*</span></label>
+          <input type="text" name="city" id="id_city" class="auth-input" value="{{ form.city.value|default:'' }}" required placeholder="e.g. Birmingham, Dubai, Riyadh">
+          {% if form.city.errors %}
+            <span class="field-error">{{ form.city.errors.0 }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="conditional-field" id="otherCountryWrapper" style="display:{% if form.country.value == 'Other' or form.other_country.errors %}block{% else %}none{% endif %};">
+        <label for="id_other_country" style="color:var(--g9);">
+          Please specify your country of residence <span style="color:var(--bad);">*</span>
+        </label>
+        <input type="text" name="other_country" id="id_other_country" class="auth-input" value="{{ form.other_country.value|default:'' }}" placeholder="Enter your country of residence" {% if form.country.value == 'Other' %}required aria-required="true"{% endif %}>
+        <p style="font-size:12.5px; color:var(--m); margin:4px 0 0 0;">
+          Required when selecting "Other" as your country of residence.
+        </p>
+        {% if form.other_country.errors %}
+          <span class="field-error">{{ form.other_country.errors.0 }}</span>
+        {% endif %}
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label for="id_international_phone">International Phone / WhatsApp <span style="color:var(--bad);">*</span></label>
+          <input type="tel" name="international_phone" id="id_international_phone" class="auth-input" value="{{ form.international_phone.value|default:'' }}" required placeholder="e.g. +44 7700 900123">
+          {% if form.international_phone.errors %}
+            <span class="field-error">{{ form.international_phone.errors.0 }}</span>
+          {% endif %}
+        </div>
+        <div class="field">
+          <label for="id_contact_email">Complaint Contact Email <span style="color:var(--bad);">*</span></label>
+          <input type="email" name="contact_email" id="id_contact_email" class="auth-input" value="{{ form.contact_email.value|default:'' }}" required placeholder="applicant@example.com">
+          {% if form.contact_email.errors %}
+            <span class="field-error">{{ form.contact_email.errors.0 }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div style="margin:10px 0 0 0; padding:10px 14px; background:#F0FDF4; border:1px solid #BBF7D0; border-radius:8px; font-size:12.5px; color:var(--g8); line-height:1.5;">
+        <strong>Citizen Account Confirmed:</strong> This complaint was submitted using your verified citizen account. This does not mean your Overseas NICOP verification has been approved. Any alternative contact details supplied for this complaint remain unverified until separately verified.
+      </div>
+    </fieldset>
+
+    <!-- Administrative Hierarchy: AC & Dependent Tehsil -->
+    <fieldset>
+      <legend>Administrative Jurisdiction in Mirpur</legend>
+      <div class="form-row">
+        <div class="field">
+          <label for="id_ac">Assistant Commissioner (AC) <span style="color:var(--bad);">*</span></label>
+          <select name="ac" id="id_ac" class="auth-input" required>
+            <option value="">Select Assistant Commissioner (AC)</option>
+            {% for ac_item in form.fields.ac.queryset %}
+              <option value="{{ ac_item.id }}" {% if form.ac.value|stringformat:"s" == ac_item.id|stringformat:"s" %}selected{% endif %}>
+                AC {{ ac_item.name }}
+              </option>
+            {% endfor %}
+          </select>
+          {% if form.ac.errors %}
+            <span class="field-error">{{ form.ac.errors.0 }}</span>
+          {% endif %}
+        </div>
+
+        <div class="field">
+          <label for="id_tehsil">Tehsil in Mirpur <span style="color:var(--bad);">*</span></label>
+          <select name="tehsil_ref" id="id_tehsil" class="auth-input" required>
+            <option value="">Select Tehsil</option>
+            {% for tehsil_item in form.fields.tehsil_ref.queryset %}
+              <option value="{{ tehsil_item.id }}" data-ac="{{ tehsil_item.ac_id }}" {% if form.tehsil_ref.value|stringformat:"s" == tehsil_item.id|stringformat:"s" %}selected{% endif %}>
+                {{ tehsil_item.name }}
+              </option>
+            {% endfor %}
+          </select>
+          <div id="tehsilEmptyNotice" class="tehsil-empty-state" style="display:none;">
+            No Tehsils are currently configured for this AC office.
+          </div>
+          {% if form.tehsil_ref.errors %}
+            <span class="field-error">{{ form.tehsil_ref.errors.0 }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="field" style="margin-top:12px;">
+        <label for="id_location">Location / Village in Mirpur <span style="color:var(--bad);">*</span></label>
+        <input type="text" name="location" id="id_location" class="auth-input" value="{{ form.location.value|default:'' }}" placeholder="e.g. Sector F-1, Village Khari Sharif, Main Bazar Dadyal" required>
+        {% if form.location.errors %}
+          <span class="field-error">{{ form.location.errors.0 }}</span>
+        {% endif %}
+      </div>
+    </fieldset>
+
+    <!-- Complaint Classification & Details -->
+    <fieldset>
+      <legend>Complaint Classification &amp; Details</legend>
+      <div class="field">
+        <label for="id_category">Complaint Category <span style="color:var(--bad);">*</span></label>
+        <select name="category_ref" id="id_category" class="auth-input" required>
+          <option value="">Select Complaint Category</option>
+          {% for cat in categories %}
+            <option value="{{ cat.id }}" data-is-other="{% if cat.is_other %}true{% else %}false{% endif %}" {% if form.category_ref.value|stringformat:"s" == cat.id|stringformat:"s" %}selected{% endif %}>
+              {{ cat.name }}
+            </option>
+          {% endfor %}
+        </select>
+        {% if form.category_ref.errors %}
+          <span class="field-error">{{ form.category_ref.errors.0 }}</span>
+        {% endif %}
+      </div>
+
+      <div class="conditional-field" id="otherCategoryWrapper" style="display:none;">
+        <label for="id_other_category" style="color:var(--g9);">
+          Please specify your complaint category <span style="color:var(--bad);">*</span>
+        </label>
+        <input type="text" name="other_category_specification" id="id_other_category" class="auth-input" value="{{ form.other_category_specification.value|default:'' }}" placeholder="Briefly specify the department or type of grievance">
+        <p style="font-size:12.5px; color:var(--m); margin:4px 0 0 0;">
+          Required when selecting "Other" to help DC administration route your case accurately.
+        </p>
+        {% if form.other_category_specification.errors %}
+          <span class="field-error">{{ form.other_category_specification.errors.0 }}</span>
+        {% endif %}
+      </div>
+
+      <div class="field">
+        <label for="id_subject">Subject <span style="color:var(--bad);">*</span></label>
+        <input type="text" name="subject" id="id_subject" class="auth-input" value="{{ form.subject.value|default:'' }}" placeholder="Clear summary of the issue (e.g. Illegal encroachment on family land)" required>
+        {% if form.subject.errors %}
+          <span class="field-error">{{ form.subject.errors.0 }}</span>
+        {% endif %}
+      </div>
+
+      <div class="field">
+        <label for="id_description">Detailed Description <span style="color:var(--bad);">*</span></label>
+        <textarea name="description" id="id_description" rows="5" class="auth-input" placeholder="Provide complete facts, specific location, timeline, and parties involved..." required>{{ form.description.value|default:'' }}</textarea>
+        {% if form.description.errors %}
+          <span class="field-error">{{ form.description.errors.0 }}</span>
+        {% endif %}
+      </div>
+
+      <div class="field" style="margin-top:14px;">
+        <label for="id_complaint_attachment">Evidence / Supporting Document (Optional)</label>
+        <input type="file" name="attachment" id="id_complaint_attachment" class="auth-file-input" accept=".pdf,.png,.jpg,.jpeg,image/jpeg,image/png,application/pdf">
+        <small style="color:var(--m); display:block; margin-top:4px;">Upload property documents, notices, or photographs supporting your grievance (PDF, PNG, JPG, JPEG only, max 5MB).</small>
+        {% if form.attachment.errors %}
+          <span class="field-error">{{ form.attachment.errors.0 }}</span>
+        {% endif %}
+      </div>
+    </fieldset>
+
+    <div style="margin: 20px 0 24px 0;">
+      <label style="font-weight:400; display:flex; align-items:flex-start; gap:10px; cursor:pointer;">
+        <input type="checkbox" name="confirmation" id="id_confirmation" required style="width:auto; margin-top:4px;" {% if form.confirmation.value %}checked{% endif %}>
+        <span style="font-size:13.5px; color:var(--t); line-height:1.5;">
+          I solemnly affirm that the information provided above is true and correct. I understand that submitting fraudulent, frivolous, or malicious complaints is punishable under Azad Jammu &amp; Kashmir law.
+        </span>
+      </label>
+      {% if form.confirmation.errors %}
+        <span class="field-error" style="margin-left:26px;">{{ form.confirmation.errors.0 }}</span>
+      {% endif %}
+    </div>
+
+    <div style="display:flex; gap:12px; align-items:center;">
+      <button type="submit" class="btn" style="min-width:180px;">Submit Complaint</button>
+      <a href="{% url 'citizen_dashboard' %}" class="btn btn-outline">Cancel</a>
+    </div>
+  </form>
+</div>
+
+{{ hierarchy_json|json_script:"hierarchyData" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/ac-tehsil-dropdown.js' %}"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const categorySelect = document.getElementById("id_category");
+  const otherWrapper = document.getElementById("otherCategoryWrapper");
+  const otherInput = document.getElementById("id_other_category");
+
+  function updateOtherCategory() {
+    if (!categorySelect || !otherWrapper || !otherInput) return;
+    const selectedOpt = categorySelect.options[categorySelect.selectedIndex];
+    const isOther = selectedOpt && (
+      selectedOpt.getAttribute("data-is-other") === "true" ||
+      selectedOpt.textContent.trim().toLowerCase() === "other"
+    );
+    if (isOther) {
+      otherWrapper.style.display = "block";
+      otherInput.required = true;
+      otherInput.setAttribute("aria-required", "true");
+    } else {
+      otherWrapper.style.display = "none";
+      otherInput.required = false;
+      otherInput.removeAttribute("aria-required");
+    }
+  }
+
+  if (categorySelect) {
+    categorySelect.addEventListener("change", updateOtherCategory);
+  }
+  updateOtherCategory();
+
+  const countrySelect = document.getElementById("id_country");
+  const otherCountryWrapper = document.getElementById("otherCountryWrapper");
+  const otherCountryInput = document.getElementById("id_other_country");
+
+  function updateOtherCountry() {
+    if (!countrySelect || !otherCountryWrapper || !otherCountryInput) return;
+    const isOtherCountry = countrySelect.value === "Other";
+    if (isOtherCountry) {
+      otherCountryWrapper.style.display = "block";
+      otherCountryInput.required = true;
+      otherCountryInput.setAttribute("aria-required", "true");
+    } else {
+      otherCountryWrapper.style.display = "none";
+      otherCountryInput.required = false;
+      otherCountryInput.removeAttribute("aria-required");
+    }
+  }
+
+  if (countrySelect) {
+    countrySelect.addEventListener("change", function () {
+      if (countrySelect.value !== "Other" && otherCountryInput) {
+        otherCountryInput.value = "";
+      }
+      updateOtherCountry();
+    });
+  }
+  updateOtherCountry();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "emails/overseas_verification_base.html" %}
+{% block email_body %}
+<p style="margin:0 0 14px; font-size:14.5px; line-height:1.6;">
+  Your Overseas NICOP Verification application (<strong>{{ application_ref }}</strong>) has been successfully received by the Mirpur Citizen Portal and is currently <strong>{{ status_label }}</strong>.
+</p>
+<p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#374151;">
+  An authorized Super Administrator will manually inspect your submitted NICOP documentation. You may continue filing and tracking citizen or overseas complaints independently while review is pending.
+</p>
+{% endblock %}
+

@@ -1,0 +1,265 @@
+{% extends 'citizen/base.html' %}
+{% load static %}
+
+{% block title %}File Complaint | Mirpur Citizen Portal{% endblock %}
+
+{% block extra_css %}
+<style>
+  .complaint-card {
+    max-width: 860px;
+    background: var(--w);
+    border: 1px solid var(--b);
+    border-radius: var(--r);
+    padding: 28px;
+    box-shadow: var(--sh);
+  }
+  .complaint-heading {
+    color: var(--g8);
+    font-size: 22px;
+    margin-bottom: 6px;
+  }
+  .complaint-sub {
+    color: var(--m);
+    font-size: 14.5px;
+    margin-bottom: 22px;
+    line-height: 1.5;
+  }
+  .form-error-banner {
+    background: #FEF2F2;
+    border: 1px solid #FCA5A5;
+    border-left: 4px solid var(--bad);
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin-bottom: 22px;
+    color: #991B1B;
+    font-size: 14px;
+  }
+  .field-error {
+    color: var(--bad);
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: 4px;
+    display: block;
+  }
+  .conditional-field {
+    background: #F5FBF7;
+    border: 1px dashed var(--b);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-top: 10px;
+    margin-bottom: 16px;
+    transition: all 0.25s ease;
+  }
+  .tehsil-empty-state {
+    font-size: 13px;
+    color: var(--m);
+    font-style: italic;
+    margin-top: 4px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="complaint-card">
+  <h2 class="complaint-heading">Submit a Public Grievance</h2>
+  <p class="complaint-sub">
+    Your complaint will be reviewed by the Deputy Commissioner (DC) Mirpur office and routed to the supervising Assistant Commissioner, Tehsil jurisdiction, and concerned department.
+  </p>
+
+  {% if form.non_field_errors %}
+    <div class="form-error-banner">
+      {% for error in form.non_field_errors %}
+        <p style="margin:0;">{{ error }}</p>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <form method="POST" action="{% url 'complaint' %}" id="citizenComplaintForm" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+
+    <!-- Complainant Identity (Pre-filled from authenticated NADRA profile) -->
+    <fieldset>
+      <legend>Applicant Information</legend>
+      <div class="form-row">
+        <div class="field">
+          <label>Full Name</label>
+          <input type="text" value="{{ request.user.full_name }}" disabled style="background:#F8FAFC; color:#334155; font-weight:600;">
+        </div>
+        <div class="field">
+          <label>CNIC</label>
+          <input type="text" value="{{ request.user.cnic }}" disabled style="background:#F8FAFC; color:#334155; font-weight:600;">
+        </div>
+        <div class="field">
+          <label>Contact Mobile</label>
+          <input type="tel" value="{{ request.user.phone }}" disabled style="background:#F8FAFC; color:#334155; font-weight:600;">
+        </div>
+      </div>
+      <p style="font-size:12.5px; color:var(--m); margin:4px 0 0 0;">
+        Official grievance records are linked to your verified citizen identity. To update your phone or email, visit <a href="{% url 'citizen_profile' %}" style="text-decoration:underline;">My Profile</a>.
+      </p>
+    </fieldset>
+
+    <!-- Administrative Hierarchy: AC & Dependent Tehsil -->
+    <fieldset>
+      <legend>Administrative Jurisdiction</legend>
+      <div class="form-row">
+        <div class="field">
+          <label for="id_ac">Assistant Commissioner (AC) <span style="color:var(--bad);">*</span></label>
+          <select name="ac" id="id_ac" class="auth-input" required>
+            <option value="">Select Assistant Commissioner (AC)</option>
+            {% for ac_item in form.fields.ac.queryset %}
+              <option value="{{ ac_item.id }}" {% if form.ac.value|stringformat:"s" == ac_item.id|stringformat:"s" %}selected{% endif %}>
+                AC {{ ac_item.name }}
+              </option>
+            {% endfor %}
+          </select>
+          {% if form.ac.errors %}
+            <span class="field-error">{{ form.ac.errors.0 }}</span>
+          {% endif %}
+        </div>
+
+        <div class="field">
+          <label for="id_tehsil">Tehsil Jurisdiction <span style="color:var(--bad);">*</span></label>
+          <select name="tehsil_ref" id="id_tehsil" class="auth-input" required>
+            <option value="">Select Tehsil</option>
+            {% for tehsil_item in form.fields.tehsil_ref.queryset %}
+              <option value="{{ tehsil_item.id }}" data-ac="{{ tehsil_item.ac_id }}" {% if form.tehsil_ref.value|stringformat:"s" == tehsil_item.id|stringformat:"s" %}selected{% endif %}>
+                {{ tehsil_item.name }}
+              </option>
+            {% endfor %}
+          </select>
+          <div id="tehsilEmptyNotice" class="tehsil-empty-state" style="display:none;">
+            No Tehsils are currently configured for this AC office.
+          </div>
+          {% if form.tehsil_ref.errors %}
+            <span class="field-error">{{ form.tehsil_ref.errors.0 }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="field" style="margin-top:12px;">
+        <label for="id_location">Exact Location / Village / Mohallah <span style="color:var(--bad);">*</span></label>
+        <input type="text" name="location" id="id_location" class="auth-input" value="{{ form.location.value|default:'' }}" placeholder="e.g. Sector F-1, Village Khari Sharif, Main Bazar Dadyal" required>
+        {% if form.location.errors %}
+          <span class="field-error">{{ form.location.errors.0 }}</span>
+        {% endif %}
+      </div>
+    </fieldset>
+
+    <!-- Complaint Category & Details -->
+    <fieldset>
+      <legend>Complaint Classification &amp; Details</legend>
+      <div class="field">
+        <label for="id_category">Complaint Category <span style="color:var(--bad);">*</span></label>
+        <select name="category_ref" id="id_category" class="auth-input" required>
+          <option value="">Select Complaint Category</option>
+          {% for cat in categories %}
+            <option value="{{ cat.id }}" data-is-other="{% if cat.is_other %}true{% else %}false{% endif %}" {% if form.category_ref.value|stringformat:"s" == cat.id|stringformat:"s" %}selected{% endif %}>
+              {{ cat.name }}
+            </option>
+          {% endfor %}
+        </select>
+        {% if form.category_ref.errors %}
+          <span class="field-error">{{ form.category_ref.errors.0 }}</span>
+        {% endif %}
+      </div>
+
+      <!-- Conditional Specification Field: Displayed only when "Other" is selected -->
+      <div class="conditional-field" id="otherCategoryWrapper" style="display:none;">
+        <label for="id_other_category" style="color:var(--g9);">
+          Please specify your complaint category <span style="color:var(--bad);">*</span>
+        </label>
+        <input type="text" name="other_category_specification" id="id_other_category" class="auth-input" value="{{ form.other_category_specification.value|default:'' }}" placeholder="Briefly specify the department or type of grievance">
+        <p style="font-size:12.5px; color:var(--m); margin:4px 0 0 0;">
+          Required when selecting "Other" to help DC administration route your case accurately.
+        </p>
+        {% if form.other_category_specification.errors %}
+          <span class="field-error">{{ form.other_category_specification.errors.0 }}</span>
+        {% endif %}
+      </div>
+
+      <div class="field">
+        <label for="id_subject">Subject <span style="color:var(--bad);">*</span></label>
+        <input type="text" name="subject" id="id_subject" class="auth-input" value="{{ form.subject.value|default:'' }}" placeholder="Clear summary of the issue (e.g. Broken water pipeline in Sector F-1)" required>
+        {% if form.subject.errors %}
+          <span class="field-error">{{ form.subject.errors.0 }}</span>
+        {% endif %}
+      </div>
+
+      <div class="field">
+        <label for="id_description">Detailed Description <span style="color:var(--bad);">*</span></label>
+        <textarea name="description" id="id_description" rows="5" class="auth-input" placeholder="Provide complete facts, specific location, timeline, and parties involved..." required>{{ form.description.value|default:'' }}</textarea>
+        {% if form.description.errors %}
+          <span class="field-error">{{ form.description.errors.0 }}</span>
+        {% endif %}
+      </div>
+
+      <div class="field" style="margin-top:14px;">
+        <label for="id_complaint_attachment">Supporting Documentary Evidence / Site Photos (Optional)</label>
+        <input type="file" name="attachment" id="id_complaint_attachment" class="auth-file-input" accept=".pdf,.png,.jpg,.jpeg,image/jpeg,image/png,application/pdf">
+        <small style="color:var(--m); display:block; margin-top:4px;">Upload utility bills, notices, photographs, or official documents supporting your grievance (PDF, PNG, JPG, JPEG only, max 5MB).</small>
+        {% if form.attachment.errors %}
+          <span class="field-error">{{ form.attachment.errors.0 }}</span>
+        {% endif %}
+      </div>
+    </fieldset>
+
+    <!-- Confirmation & Statutory Warning -->
+    <div style="margin: 20px 0 24px 0;">
+      <label style="font-weight:400; display:flex; align-items:flex-start; gap:10px; cursor:pointer;">
+        <input type="checkbox" name="confirmation" id="id_confirmation" required style="width:auto; margin-top:4px;" {% if form.confirmation.value %}checked{% endif %}>
+        <span style="font-size:13.5px; color:var(--t); line-height:1.5;">
+          I solemnly affirm that the information provided above is true and correct. I understand that submitting fraudulent, frivolous, or malicious complaints is punishable under Azad Jammu &amp; Kashmir law.
+        </span>
+      </label>
+      {% if form.confirmation.errors %}
+        <span class="field-error" style="margin-left:26px;">{{ form.confirmation.errors.0 }}</span>
+      {% endif %}
+    </div>
+
+    <div style="display:flex; gap:12px; align-items:center;">
+      <button type="submit" class="btn" style="min-width:180px;">Submit Complaint</button>
+      <a href="{% url 'citizen_dashboard' %}" class="btn btn-outline">Cancel</a>
+    </div>
+  </form>
+</div>
+
+<!-- Embedded JSON Hierarchy Data -->
+{{ hierarchy_json|json_script:"hierarchyData" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/ac-tehsil-dropdown.js' %}"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const categorySelect = document.getElementById("id_category");
+  const otherWrapper = document.getElementById("otherCategoryWrapper");
+  const otherInput = document.getElementById("id_other_category");
+
+  // Conditional "Other" Category Specification Toggle
+  function updateOtherCategory() {
+    if (!categorySelect || !otherWrapper || !otherInput) return;
+    const selectedOpt = categorySelect.options[categorySelect.selectedIndex];
+    const isOther = selectedOpt && (
+      selectedOpt.getAttribute("data-is-other") === "true" ||
+      selectedOpt.textContent.trim().toLowerCase() === "other"
+    );
+
+    if (isOther) {
+      otherWrapper.style.display = "block";
+      otherInput.required = true;
+      otherInput.setAttribute("aria-required", "true");
+    } else {
+      otherWrapper.style.display = "none";
+      otherInput.required = false;
+      otherInput.removeAttribute("aria-required");
+    }
+  }
+
+  if (categorySelect) {
+    categorySelect.addEventListener("change", updateOtherCategory);
+  }
+  updateOtherCategory();
+});
+</script>
+{% endblock %}

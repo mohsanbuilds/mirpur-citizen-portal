@@ -1,0 +1,186 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AC Dashboard | AC Inbox | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/style.css' %}?v=4.5">
+  <style>
+    .filter-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr auto;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+
+    @media(max-width:800px) {
+      .filter-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    @media(max-width:500px) {
+      .filter-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="header">
+    <div class="container">
+      <div class="brand"><img src="{% static 'assets/kashmir-logo.png' %}" alt="AJ&K Logo">
+        <div>
+          <h1>Mirpur Citizen Portal</h1>
+          <p>Office of the Deputy Commissioner, Mirpur</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash">
+    <aside class="sidebar">
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:0 20px 14px;">
+        <h4 style="padding:0; margin:0;">AC Dashboard</h4>
+        {% include 'includes/staff_notifications.html' %}
+      </div>
+      <a href="{% url 'ac_dashboard' %}" class="active">Complaint Inbox</a>
+      <div style="padding:20px;">
+        <form method="POST" action="{% url 'staff_logout' %}">{% csrf_token %}<button type="submit"
+            class="btn btn-outline"
+            style="color:#fff;border-color:rgba(255,255,255,0.4);width:100%;text-align:center;">Logout</button></form>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+        <h2 style="margin:0;">AC Dashboard &mdash; Complaint Inbox &mdash; AC {{ officer.tehsil|default:"District" }}
+        </h2>
+        <span style="color:var(--m);font-size:13.5px;">{{ officer.full_name }} &bull; Assistant Commissioner</span>
+      </div>
+
+      {% if messages %}
+        {% for message in messages %}
+          <div class="note" style="margin-bottom:16px;">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+
+      <div class="stats" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));">
+        <div class="stat"><span>Total Complaints</span><b>{{ stats.total }}</b></div>
+        <div class="stat"><span>Unassigned</span><b>{{ stats.unassigned }}</b></div>
+        <div class="stat"><span>In Progress</span><b>{{ stats.in_progress }}</b></div>
+        <div class="stat"><span>Pending AC Action</span><b>{{ stats.pending }}</b></div>
+        <div class="stat"><span>Officially Resolved</span><b>{{ stats.resolved }}</b></div>
+      </div>
+
+      <form method="GET" action="{% url 'ac_dashboard' %}" class="filter-grid">
+        <input type="text" name="q" value="{{ search_query }}" placeholder="Search ref, subject, citizen, location...">
+        <select name="status">
+          <option value="">All Statuses</option>
+          {% for st_val, st_lbl in status_choices %}
+            <option value="{{ st_val }}" {% if selected_status == st_val %}selected{% endif %}>{{ st_lbl }}</option>
+          {% endfor %}
+        </select>
+        <div style="display:flex;gap:6px;">
+          <button type="submit" class="btn btn-sm">Filter</button>
+          {% if search_query or selected_status %}<a href="{% url 'ac_dashboard' %}"
+            class="btn btn-sm btn-outline">Reset</a>{% endif %}
+        </div>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Ref No.</th>
+              <th>Subject &amp; Category</th>
+              <th>Tehsil &amp; Location</th>
+              <th>Filed By</th>
+              <th>Tehsildar</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if complaints %}
+            {% for c in complaints %}
+            <tr>
+              <td>
+                <a href="{% url 'ac_complaint_detail' c.id %}" style="font-weight:700; color:var(--g7); text-decoration:underline;">{{ c.reference_no }}</a><br>
+                <small style="color:var(--m);">{{ c.created_at|date:"d M Y" }}</small>
+              </td>
+              <td><strong>{{ c.subject }}</strong><br><span class="badge"
+                  style="background:#E2E8F0;color:#334155;font-size:11px;">{{ c.get_category_display }}</span></td>
+              <td><span style="font-weight:600;">{{ c.get_tehsil_display }}</span><br><small style="color:var(--m);">{{ c.location|truncatechars:30|default:"N/A" }}</small></td>
+              <td>{{ c.citizen.full_name }}<br><small style="color:var(--m);">{{ c.citizen.phone }}</small></td>
+              <td>
+                {% if c.assigned_tehsildar %}
+                <span style="color:var(--g7);font-weight:600;font-size:13px;">{{ c.assigned_tehsildar.full_name }}</span><br>
+                <small style="color:var(--m);">{{ c.assigned_tehsildar.tehsil }}</small>
+                {% else %}
+                <span style="color:var(--warn);font-size:12px;font-weight:600;">Not Assigned</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if c.is_officially_resolved %}
+                  <span class="badge b-done">Officially Resolved</span>
+                {% elif c.status == 'PENDING_DC_REVIEW' %}
+                  <span class="badge" style="background:#FDE68A; color:#78350F; font-size:11px; font-weight:700; border:1px solid #D97706;">Pending DC Review</span>
+                {% elif c.status == 'PENDING_AC_REVIEW' or c.status == 'AWAITING_AC_REVIEW' %}
+                  <span class="badge" style="background:#FEF3C7; color:#92400E; font-size:11px; font-weight:600;">Pending AC Review</span><span style="display:none;">Awaiting AC Review</span>
+                {% elif c.status == 'RETURNED_FOR_ACTION' or c.status == 'INVESTIGATION_RETURNED' %}
+                  <span class="badge b-bad" style="font-size:11px;">Returned for Action</span>
+                {% elif c.status == 'ASSIGNED_TO_TEHSILDAR' %}
+                  <span class="badge" style="background:#EDE9FE; color:#5B21B6; font-size:11px; font-weight:600;">Assigned to Tehsildar</span>
+                {% elif c.status == 'ASSIGNED_TO_AC' %}
+                  <span class="badge" style="background:#E0F2FE; color:#0369A1; font-size:11px; font-weight:600;">Assigned to AC</span>
+                {% elif c.status == 'IN_PROGRESS' %}
+                  <span class="badge b-prog">In Progress</span>
+                {% else %}
+                  <span class="badge b-new">{{ c.get_status_display }}</span>
+                {% endif %}
+                {% if c.responsible_office and c.responsible_office != 'NONE' %}
+                  <br><small style="color:var(--m); font-size:11px;">With: {{ c.get_responsible_office_display }}</small>
+                {% endif %}
+              </td>
+              <td>
+                <a href="{% url 'ac_complaint_detail' c.id %}" class="btn btn-sm"
+                  style="text-decoration:none; background:var(--g7); color:#fff; padding:4px 12px;">View</a>
+              </td>
+            </tr>
+            {% endfor %}
+            {% else %}
+            <tr>
+              <td colspan="7" style="text-align:center;padding:32px 16px;color:var(--m);">
+                <strong>No complaints in your inbox.</strong><br>
+                <span style="font-size:13px;">
+                  {% if search_query or selected_status %}
+                    No results match your filter. <a href="{% url 'ac_dashboard' %}" style="text-decoration:underline;">Clear filters</a>
+                  {% else %}
+                    The DC has not yet routed any complaints to AC {{ officer.tehsil|default:"your office" }}.
+                  {% endif %}
+                </span>
+              </td>
+            </tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="copy">&copy; 2026 Office of the Deputy Commissioner Mirpur. All rights reserved. &bull; Official Staff
+        Portal</div>
+    </div>
+  </footer>
+</body>
+
+</html>

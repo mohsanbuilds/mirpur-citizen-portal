@@ -1,0 +1,18 @@
+Mirpur Citizen Portal — Email Verification
+
+Dear {{ full_name }},
+
+Thank you for registering with the Mirpur Citizen Portal (Office of the Deputy Commissioner, District Mirpur).
+
+Please verify your email address ({{ masked_email }}) to complete your registration before signing in:
+
+{{ verification_url }}
+
+This verification link expires in {{ expiry_display }} and can be used once only.
+
+If you did not request this registration, you can ignore this email.
+
+Regards,
+Mirpur Citizen Portal
+Office of the Deputy Commissioner, Mirpur
+
