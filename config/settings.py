@@ -380,3 +380,31 @@ CLAMAV_TIMEOUT_SECONDS = int(os.getenv("CLAMAV_TIMEOUT_SECONDS", "10"))
 OVERSEAS_NICOP_COOLDOWN_SECONDS = int(os.getenv("OVERSEAS_NICOP_COOLDOWN_SECONDS", "30"))
 OVERSEAS_NICOP_HOURLY_LIMIT_PER_USER = int(os.getenv("OVERSEAS_NICOP_HOURLY_LIMIT_PER_USER", "10"))
 OVERSEAS_NICOP_HOURLY_LIMIT_PER_IP = int(os.getenv("OVERSEAS_NICOP_HOURLY_LIMIT_PER_IP", "25"))
+
+
+
+
+# Production error logging: send Django 500 errors to Northflank logs.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "{asctime} {levelname} {name} {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
+        },
+    },
+    "loggers": {
+        "django.request": {
+            "handlers": ["console"],
+            "level": "ERROR",
+            "propagate": False,
+        },
+    },
+}
