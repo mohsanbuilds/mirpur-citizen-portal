@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from .models import (
     CitizenPasswordResetToken,
+    EmailVerificationToken,
     PasswordResetSendLog,
     User,
     normalize_email_address,
@@ -26,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 LOCAL_DEV_HOSTS = {"127.0.0.1", "localhost", "testserver"}
 CITIZEN_RESET_EMAIL_SUBJECT = "Reset your password \u2014 Mirpur Citizen Portal"
+SUPER_ADMIN_RESET_EMAIL_SUBJECT = "Super Administrator Password Reset \u2014 Mirpur Citizen Portal"
+SUPER_ADMIN_VERIFY_EMAIL_SUBJECT = "Verify Super Administrator Recovery Email \u2014 Mirpur Citizen Portal"
 
 
 def hash_security_token(raw_token: str) -> str:
@@ -391,3 +394,154 @@ def evaluate_citizen_reset_token(token_obj, locked_user=None) -> tuple[str, str]
             "This password reset link is no longer valid because the account email changed.",
         )
     return ("valid", "")
+
+
+def is_eligible_for_super_admin_password_reset(user: User | None) -> bool:
+    """Only active, non-archived Super Administrators with a verified recovery email may use self-service reset."""
+    return bool(
+        user is not None
+        and user.role == User.Role.SUPER_ADMIN
+        and user.is_superuser
+        and user.is_staff
+        and user.is_active
+        and not getattr(user, "is_archived", False)
+        and user.has_usable_password()
+        and bool((user.email or "").strip())
+        and bool(getattr(user, "is_email_verified", False))
+    )
+
+
+def issue_and_send_super_admin_password_reset_email(
+    user: User,
+    *,
+    request=None,
+    ip_address: str = "127.0.0.1",
+) -> tuple[bool, str | None]:
+    """Issue a single-use hashed password reset token for a verified Super Admin and send reset email."""
+    resolved_email = normalize_email_address(user.email)
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hash_security_token(raw_token)
+    now = timezone.now()
+    expiry_seconds = get_password_reset_expiry_seconds()
+
+    with transaction.atomic():
+        invalidate_user_password_reset_tokens(user, reason="superseded")
+        CitizenPasswordResetToken.objects.create(
+            user=user,
+            email=resolved_email,
+            token_hash=token_hash,
+            expires_at=now + timedelta(seconds=expiry_seconds),
+        )
+
+    rel_path = reverse("super_admin_password_reset_confirm", kwargs={"token": raw_token})
+    reset_url = build_public_portal_url(rel_path, request=request)
+    expiry_display = get_password_reset_expiry_display()
+
+    context = {
+        "full_name": user.full_name,
+        "reset_url": reset_url,
+        "expiry_display": expiry_display,
+    }
+    text_body = render_to_string("emails/super_admin_password_reset.txt", context)
+    html_body = render_to_string("emails/super_admin_password_reset.html", context)
+
+    sent_ok, error_code = send_portal_email(
+        subject=SUPER_ADMIN_RESET_EMAIL_SUBJECT,
+        text_body=text_body,
+        html_body=html_body,
+        recipient_list=[resolved_email],
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        scope="Super Admin password reset",
+        log_label=f"user_id={user.pk}",
+    )
+
+    record_password_reset_send_attempt(
+        resolved_email,
+        ip_address,
+        user=user,
+        scope=PasswordResetSendLog.Scope.STAFF,
+        was_delivered=sent_ok,
+    )
+    return (sent_ok, error_code)
+
+
+def evaluate_super_admin_reset_token(token_obj, locked_user=None) -> tuple[str, str]:
+    """Validate state of a Super Admin reset token without side effects."""
+    if token_obj is None:
+        return (
+            "invalid",
+            "This Super Administrator password reset link is invalid. Please request a new reset link.",
+        )
+    if token_obj.used_at is not None:
+        return (
+            "used",
+            "This password reset link has already been used. Please request a new reset link if needed.",
+        )
+    if token_obj.superseded_at is not None:
+        return (
+            "superseded",
+            "A newer password reset link was issued, so this older link is no longer valid.",
+        )
+    if token_obj.is_expired:
+        return (
+            "expired",
+            "This password reset link has expired. Please request a new password reset link.",
+        )
+    user = locked_user if locked_user is not None else token_obj.user
+    if not is_eligible_for_super_admin_password_reset(user):
+        return (
+            "invalid",
+            "This password reset link is restricted to eligible Super Administrator accounts.",
+        )
+    if (user.email or "").strip().lower() != (token_obj.email or "").strip().lower():
+        return (
+            "invalid",
+            "This password reset link is no longer valid because the administrator email changed.",
+        )
+    return ("valid", "")
+
+
+def issue_and_send_super_admin_email_verification(
+    user: User,
+    *,
+    request=None,
+) -> tuple[bool, str | None]:
+    """Issue a single-use 24-hour recovery-email verification token for a Super Administrator."""
+    resolved_email = normalize_email_address(user.email)
+    if not resolved_email:
+        return (False, "missing_email")
+
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hash_security_token(raw_token)
+    now = timezone.now()
+
+    with transaction.atomic():
+        EmailVerificationToken.objects.filter(
+            user=user,
+            used_at__isnull=True,
+            superseded_at__isnull=True,
+        ).update(superseded_at=now, invalidated_reason="superseded")
+        EmailVerificationToken.objects.create(
+            user=user,
+            email=resolved_email,
+            token_hash=token_hash,
+            expires_at=now + timedelta(hours=24),
+        )
+
+    rel_path = reverse("admin_confirm_recovery_email", kwargs={"token": raw_token})
+    verify_url = build_public_portal_url(rel_path, request=request)
+    text_body = (
+        f"Dear {user.full_name},\n\n"
+        "Please verify your official recovery email address for your Super Administrator account on the Mirpur Citizen Portal.\n\n"
+        f"Verification link (valid for 24 hours, single-use):\n{verify_url}\n\n"
+        "Once verified, this email address can be used for Super Administrator self-service password recovery.\n\n"
+        "If you did not request this verification, please sign in immediately and review your account security."
+    )
+    return send_portal_email(
+        subject=SUPER_ADMIN_VERIFY_EMAIL_SUBJECT,
+        text_body=text_body,
+        recipient_list=[resolved_email],
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        scope="Super Admin recovery email verification",
+        log_label=f"user_id={user.pk}",
+    )

@@ -481,8 +481,20 @@
                 </div>
                 <div class="info-item">
                   <span class="info-label">Email Address</span>
-                  <div style="display:flex; align-items:center; gap:8px;">
+                  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <span class="info-val" id="viewEmail">{{ officer.email|default:"Not specified" }}</span>
+                    {% if officer.email %}
+                      {% if officer.is_email_verified %}
+                        <span class="badge badge-active" style="font-size:11px; padding:2px 7px;">Verified Recovery Email</span>
+                      {% else %}
+                        <span class="badge" style="font-size:11px; padding:2px 7px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d;">Unverified</span>
+                        <form method="POST" action="{% url 'admin_my_account' %}" style="display:inline;">
+                          {% csrf_token %}
+                          <input type="hidden" name="action" value="verify_recovery_email">
+                          <button type="submit" class="btn-compact-action" style="background:#065f46;color:#fff;border-color:#065f46;" title="Send verification link to activate self-service recovery">Verify Email</button>
+                        </form>
+                      {% endif %}
+                    {% endif %}
                     <button type="button" class="btn-compact-action" id="btnToggleChangeEmail" title="Change email address via verification">Change</button>
                   </div>
                 </div>

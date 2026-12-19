@@ -1033,6 +1033,12 @@
               </div>
             </div>
 
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:8px;margin-bottom:8px;">
+              <button type="button" class="btn btn-outline" style="font-size:12.5px;padding:6px 12px;" onclick="fillGeneratedTempPassword('id_account_password', 'id_confirm_password')">
+                Generate Random Password
+              </button>
+              <small style="color:var(--m);font-size:12px;">Never use an officer's CNIC as a password.</small>
+            </div>
             <p class="policy-helper">
               <strong>Administrator Password Policy:</strong> Passwords for DC, AC, and Tehsildar accounts are created and managed by the Super Administrator. Officers can sign in immediately at <code>/staff/login/</code>; subsequent password updates are performed using the <strong>Reset Password</strong> action below.
             </p>
@@ -1362,6 +1368,13 @@
           <div id="modalPwMismatchError" class="field-error" style="display:none;">Passwords do not match.</div>
         </div>
 
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+          <button type="button" class="btn btn-outline" style="font-size:12.5px;padding:6px 12px;" onclick="fillGeneratedTempPassword('modalNewPw', 'modalConfirmPw', 'modalNewPwToggle', 'modalConfirmPwToggle')">
+            Generate Random Password
+          </button>
+          <small style="color:var(--m);font-size:11.5px;">Never use CNIC as a password.</small>
+        </div>
+
         <div class="modal-safe-box">
           Officer passwords are managed by the Super Administrator. Saving a new password immediately invalidates the old password and signs out any active sessions for this officer.
         </div>
@@ -1422,6 +1435,12 @@
               <label for="sa_confirm_password">Confirm Password *</label>
               <input type="password" id="sa_confirm_password" name="confirm_password" class="auth-input" required minlength="8" placeholder="Repeat password" autocomplete="new-password">
             </div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline" style="font-size:12.5px;padding:6px 12px;" onclick="fillGeneratedTempPassword('sa_account_password', 'sa_confirm_password')">
+              Generate Random Password
+            </button>
+            <small style="color:var(--m);font-size:11.5px;">Replacement Super Admin must change temporary password on first login.</small>
           </div>
         </div>
 
@@ -1906,6 +1925,58 @@
           }
         }
       }
+
+      window.fillGeneratedTempPassword = function(pwId, confirmId, toggle1Id, toggle2Id) {
+        var upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        var lower = "abcdefghijkmnopqrstuvwxyz";
+        var digits = "23456789";
+        var symbols = "!@#$%^&*-_=+";
+        var all = upper + lower + digits + symbols;
+        function randInt(max) {
+          var arr = new Uint32Array(1);
+          window.crypto.getRandomValues(arr);
+          return arr[0] % max;
+        }
+        var chars = [
+          upper[randInt(upper.length)],
+          upper[randInt(upper.length)],
+          lower[randInt(lower.length)],
+          lower[randInt(lower.length)],
+          digits[randInt(digits.length)],
+          digits[randInt(digits.length)],
+          symbols[randInt(symbols.length)],
+          symbols[randInt(symbols.length)]
+        ];
+        while (chars.length < 16) {
+          chars.push(all[randInt(all.length)]);
+        }
+        for (var i = chars.length - 1; i > 0; i--) {
+          var j = randInt(i + 1);
+          var tmp = chars[i];
+          chars[i] = chars[j];
+          chars[j] = tmp;
+        }
+        var generated = chars.join("");
+        var p1 = document.getElementById(pwId);
+        var p2 = document.getElementById(confirmId);
+        if (p1) {
+          p1.value = generated;
+          p1.type = "text";
+        }
+        if (p2) {
+          p2.value = generated;
+          p2.type = "text";
+        }
+        if (toggle1Id) {
+          var t1 = document.getElementById(toggle1Id);
+          if (t1) { t1.textContent = "Hide"; t1.setAttribute("aria-pressed", "true"); }
+        }
+        if (toggle2Id) {
+          var t2 = document.getElementById(toggle2Id);
+          if (t2) { t2.textContent = "Hide"; t2.setAttribute("aria-pressed", "true"); }
+        }
+        if (resetMismatchEl && pwId === "modalNewPw") resetMismatchEl.style.display = "none";
+      };
 
       // 7. Reset Password Modal
       var resetModal = document.getElementById("resetPasswordModal");

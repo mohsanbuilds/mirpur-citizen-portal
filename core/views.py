@@ -67,6 +67,8 @@ from .forms import (
     ResendVerificationEmailForm,
     StaffLoginForm,
     SuperAdminCreateForm,
+    SuperAdminForgotPasswordForm,
+    SuperAdminSetPasswordForm,
     TehsilForm,
     TehsildarProgressUpdateForm,
 )
@@ -74,11 +76,15 @@ from .email_service import (
     build_public_portal_url,
     check_password_reset_send_limits,
     evaluate_citizen_reset_token,
+    evaluate_super_admin_reset_token,
     get_password_reset_expiry_display,
     hash_security_token,
     invalidate_user_password_reset_tokens,
     is_eligible_for_citizen_password_reset,
+    is_eligible_for_super_admin_password_reset,
     issue_and_send_citizen_password_reset_email,
+    issue_and_send_super_admin_email_verification,
+    issue_and_send_super_admin_password_reset_email,
     record_password_reset_send_attempt,
     send_portal_email,
 )
@@ -1955,6 +1961,174 @@ class PortalStaffPasswordResetView(PasswordResetView):
     subject_template_name = "staff/password_reset_subject.txt"
     success_url = "/staff/password-reset/sent/"
     extra_context = {"portal_name": "DC Mirpur Staff Portal"}
+
+
+@never_cache
+def super_admin_forgot_password_view(request):
+    """Rate-limited, non-enumerating self-service password reset strictly for verified Super Admins."""
+    form = SuperAdminForgotPasswordForm(request.POST or None)
+    rate_limit_message = ""
+
+    if request.method == "POST" and form.is_valid():
+        target_email = form.cleaned_data["email"]
+        client_ip = get_verified_client_ip(request)
+
+        allowed, _retry_after, rate_msg = check_password_reset_send_limits(
+            target_email,
+            client_ip,
+            scope=PasswordResetSendLog.Scope.STAFF,
+        )
+        if not allowed:
+            rate_limit_message = rate_msg
+        else:
+            candidate = User.objects.filter(
+                email__iexact=target_email,
+                role=User.Role.SUPER_ADMIN,
+            ).first()
+            if is_eligible_for_super_admin_password_reset(candidate):
+                issue_and_send_super_admin_password_reset_email(
+                    candidate,
+                    request=request,
+                    ip_address=client_ip,
+                )
+            else:
+                record_password_reset_send_attempt(
+                    target_email,
+                    client_ip,
+                    user=None,
+                    scope=PasswordResetSendLog.Scope.STAFF,
+                    was_delivered=True,
+                )
+            return redirect("super_admin_forgot_password_done")
+
+    return render(
+        request,
+        "staff/super_admin_forgot_password.html",
+        {
+            "form": form,
+            "rate_limit_message": rate_limit_message,
+        },
+    )
+
+
+@never_cache
+def super_admin_forgot_password_done_view(request):
+    """Generic non-enumerating confirmation page for Super Administrator password recovery."""
+    return render(
+        request,
+        "staff/super_admin_forgot_password_done.html",
+        {
+            "expiry_display": get_password_reset_expiry_display(),
+        },
+    )
+
+
+@never_cache
+def super_admin_password_reset_confirm_view(request, token):
+    """Validate single-use Super Admin reset token, enforce strong non-CNIC password, and log audit trail."""
+    raw_token = str(token or "").strip()
+    token_obj = None
+    if raw_token and len(raw_token) <= 256:
+        token_hash = hash_security_token(raw_token)
+        token_obj = (
+            CitizenPasswordResetToken.objects.select_related("user")
+            .filter(token_hash=token_hash)
+            .first()
+        )
+
+    if request.method == "POST":
+        if token_obj is None:
+            _, err_msg = evaluate_super_admin_reset_token(None)
+            return render(
+                request,
+                "staff/super_admin_password_reset_confirm.html",
+                {"validlink": False, "error_message": err_msg},
+                status=400,
+            )
+
+        with transaction.atomic():
+            locked_token = (
+                CitizenPasswordResetToken.objects.select_for_update()
+                .select_related("user")
+                .filter(pk=token_obj.pk)
+                .first()
+            )
+            locked_user = (
+                User.objects.select_for_update().get(pk=locked_token.user_id)
+                if locked_token
+                else None
+            )
+            state, err_msg = evaluate_super_admin_reset_token(locked_token, locked_user)
+            if state != "valid":
+                return render(
+                    request,
+                    "staff/super_admin_password_reset_confirm.html",
+                    {"validlink": False, "error_message": err_msg},
+                    status=400,
+                )
+
+            form = SuperAdminSetPasswordForm(locked_user, request.POST)
+            if form.is_valid():
+                updated_user = form.save()
+                locked_token.used_at = timezone.now()
+                locked_token.save(update_fields=["used_at"])
+                invalidate_user_password_reset_tokens(
+                    updated_user,
+                    reason="super_admin_reset_completed",
+                )
+                _invalidate_user_sessions(updated_user)
+                AdminAuditLog.objects.create(
+                    subject=updated_user,
+                    subject_name_snapshot=updated_user.full_name,
+                    subject_cnic_snapshot=updated_user.cnic,
+                    performed_by=updated_user,
+                    performed_by_name_snapshot=updated_user.full_name,
+                    event=AdminAuditLog.Event.PASSWORD_RESET,
+                    from_value="Self-service Super Admin recovery",
+                    to_value="Password updated",
+                    note=(
+                        "Super Administrator completed self-service password recovery via verified email. "
+                        "Active sessions invalidated."
+                    ),
+                )
+                return redirect("super_admin_password_reset_complete")
+
+        return render(
+            request,
+            "staff/super_admin_password_reset_confirm.html",
+            {
+                "validlink": True,
+                "form": form,
+                "token": raw_token,
+            },
+        )
+
+    state, err_msg = evaluate_super_admin_reset_token(
+        token_obj,
+        getattr(token_obj, "user", None) if token_obj else None,
+    )
+    if state != "valid":
+        return render(
+            request,
+            "staff/super_admin_password_reset_confirm.html",
+            {"validlink": False, "error_message": err_msg},
+        )
+
+    return render(
+        request,
+        "staff/super_admin_password_reset_confirm.html",
+        {
+            "validlink": True,
+            "form": SuperAdminSetPasswordForm(token_obj.user),
+            "token": raw_token,
+        },
+    )
+
+
+@never_cache
+def super_admin_password_reset_complete_view(request):
+    """Confirmation page after successful Super Administrator self-service password reset."""
+    return render(request, "staff/super_admin_password_reset_complete.html")
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -6819,7 +6993,10 @@ def officer_reset_password_view(request, user_id):
             return HttpResponseForbidden("Cannot reset citizen passwords from the officer management page.")
 
         locked_officer.set_password(new_pw)
-        locked_officer.must_change_password = False
+        require_first_login_change = (
+            locked_officer.role == User.Role.SUPER_ADMIN and locked_officer.id != request.user.id
+        )
+        locked_officer.must_change_password = require_first_login_change
         locked_officer.save(update_fields=["password", "must_change_password", "updated_at"])
 
         invalidate_user_sessions(locked_officer.id)
@@ -6836,11 +7013,18 @@ def officer_reset_password_view(request, user_id):
             note="Password reset by Super Administrator. Active sessions invalidated.",
         )
 
-    messages.success(
-        request,
-        f"Password for {locked_officer.full_name} ({locked_officer.get_role_display()}) has been reset "
-        "and existing sessions were invalidated.",
-    )
+    if form.generated_password:
+        messages.success(
+            request,
+            f"Random temporary password issued for {locked_officer.full_name} ({locked_officer.get_role_display()}). "
+            f"Temporary password (shown once): {form.generated_password} — Existing sessions were invalidated.",
+        )
+    else:
+        messages.success(
+            request,
+            f"Password for {locked_officer.full_name} ({locked_officer.get_role_display()}) has been reset "
+            "and existing sessions were invalidated.",
+        )
     return redirect("officers_management")
 
 
@@ -6950,7 +7134,16 @@ def admin_confirm_email_change(request, token):
 
             old_email_val = request.user.email
             request.user.email = change_req.new_email
-            request.user.save(update_fields=["email", "updated_at"])
+            request.user.is_email_verified = True
+            request.user.email_verification_required = False
+            request.user.save(
+                update_fields=[
+                    "email",
+                    "is_email_verified",
+                    "email_verification_required",
+                    "updated_at",
+                ]
+            )
 
             change_req.status = AdminEmailChangeRequest.Status.COMPLETED
             change_req.save(update_fields=["status"])
@@ -6981,6 +7174,78 @@ def admin_confirm_email_change(request, token):
                     f"Please also click the confirmation link sent to your proposed address ({change_req.new_email}) to complete verification."
                 )
 
+    return redirect("admin_my_account")
+
+
+@super_admin_required
+@never_cache
+def admin_confirm_recovery_email_view(request, token):
+    """Verify Super Administrator's current official recovery email via single-use hashed token."""
+    raw_token = str(token or "").strip()
+    token_obj = None
+    if raw_token and len(raw_token) <= 256:
+        token_obj = (
+            EmailVerificationToken.objects.select_related("user")
+            .filter(token_hash=hash_security_token(raw_token))
+            .first()
+        )
+
+    if not token_obj:
+        messages.error(request, "This recovery-email verification link is invalid.")
+        return redirect("admin_my_account")
+
+    if token_obj.user_id != request.user.id:
+        messages.error(request, "This verification link belongs to another administrator account.")
+        return redirect("admin_my_account")
+
+    with transaction.atomic():
+        locked_token = (
+            EmailVerificationToken.objects.select_for_update()
+            .filter(pk=token_obj.pk)
+            .first()
+        )
+        locked_user = User.objects.select_for_update().get(pk=request.user.pk)
+        if not locked_token or locked_token.used_at is not None or locked_token.superseded_at is not None:
+            messages.error(request, "This verification link has already been used or superseded.")
+            return redirect("admin_my_account")
+        if locked_token.is_expired:
+            messages.error(request, "This verification link has expired. Please request a new one.")
+            return redirect("admin_my_account")
+        if normalize_email_address(locked_user.email) != normalize_email_address(locked_token.email):
+            messages.error(request, "Your official email address changed after this link was issued.")
+            return redirect("admin_my_account")
+
+        now = timezone.now()
+        locked_token.used_at = now
+        locked_token.save(update_fields=["used_at"])
+        EmailVerificationToken.objects.filter(
+            user=locked_user,
+            used_at__isnull=True,
+            superseded_at__isnull=True,
+        ).exclude(pk=locked_token.pk).update(
+            superseded_at=now,
+            invalidated_reason="recovery_email_verified",
+        )
+        locked_user.is_email_verified = True
+        locked_user.email_verification_required = False
+        locked_user.save(update_fields=["is_email_verified", "email_verification_required", "updated_at"])
+
+        AdminAuditLog.objects.create(
+            subject=locked_user,
+            subject_name_snapshot=locked_user.full_name,
+            subject_cnic_snapshot=locked_user.cnic,
+            performed_by=locked_user,
+            performed_by_name_snapshot=locked_user.full_name,
+            event=AdminAuditLog.Event.EMAIL_CHANGED,
+            from_value=f"Unverified email: {locked_user.email}",
+            to_value=f"Verified recovery email: {locked_user.email}",
+            note="Super Administrator verified official recovery email address.",
+        )
+
+    messages.success(
+        request,
+        f"Your official recovery email ({locked_user.email}) is now verified for self-service recovery.",
+    )
     return redirect("admin_my_account")
 
 
@@ -7125,6 +7390,30 @@ def admin_my_account(request):
                     return redirect("admin_my_account")
             else:
                 edit_mode = "email"
+
+        # 2b. Verify Existing Recovery Email action
+        elif action == "verify_recovery_email":
+            if not (user.email or "").strip():
+                messages.error(request, "No email address is currently configured on your account.")
+                return redirect("admin_my_account")
+            if user.is_email_verified:
+                messages.info(request, "Your official recovery email address is already verified.")
+                return redirect("admin_my_account")
+            sent_ok, err_code = issue_and_send_super_admin_email_verification(user, request=request)
+            if sent_ok:
+                messages.success(
+                    request,
+                    f"A single-use recovery-email verification link has been sent to {user.email}.",
+                )
+            else:
+                messages.error(
+                    request,
+                    _ADMIN_EMAIL_CHANGE_ERROR_MESSAGES.get(
+                        err_code,
+                        "Unable to send verification link right now. Please check SMTP configuration.",
+                    ),
+                )
+            return redirect("admin_my_account")
 
         # 3. Cancel Email Change action
         elif action == "cancel_email_change":

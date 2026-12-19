@@ -53,6 +53,28 @@ urlpatterns = [
     path("staff/dashboard/", views.staff_dashboard_router, name="staff_dashboard"),
     path("staff/change-password/", views.staff_change_password_view, name="staff_change_password"),
 
+    # Super Administrator Self-Service Password Recovery (strictly restricted to verified Super Admins)
+    path(
+        "staff/super-admin/forgot-password/",
+        views.super_admin_forgot_password_view,
+        name="super_admin_forgot_password",
+    ),
+    path(
+        "staff/super-admin/forgot-password/sent/",
+        views.super_admin_forgot_password_done_view,
+        name="super_admin_forgot_password_done",
+    ),
+    path(
+        "staff/super-admin/reset-password/complete/",
+        views.super_admin_password_reset_complete_view,
+        name="super_admin_password_reset_complete",
+    ),
+    path(
+        "staff/super-admin/reset-password/<str:token>/",
+        views.super_admin_password_reset_confirm_view,
+        name="super_admin_password_reset_confirm",
+    ),
+
     # Staff / Officer password-reset email flow (restricted to Super Administrator)
     path(
         "staff/password-reset/",
@@ -134,6 +156,7 @@ urlpatterns = [
     path("portal-admin/locations/", views.dc_settings, name="admin_locations"),
     path("portal-admin/my-account/", views.admin_my_account, name="admin_my_account"),
     path("portal-admin/my-account/confirm-email/<str:token>/", views.admin_confirm_email_change, name="admin_confirm_email_change"),
+    path("portal-admin/my-account/verify-email/<str:token>/", views.admin_confirm_recovery_email_view, name="admin_confirm_recovery_email"),
     path("portal-admin/audit/", views.admin_audit_history, name="admin_audit"),
     path("portal-admin/overseas-verification/", views.admin_overseas_verification_queue, name="admin_overseas_verification_queue"),
     path("portal-admin/overseas-verification/<int:profile_id>/", views.admin_overseas_verification_detail, name="admin_overseas_verification_detail"),

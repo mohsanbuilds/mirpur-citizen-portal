@@ -1,4 +1,5 @@
 import re
+import secrets
 from django import forms
 from django.conf import settings
 from django.contrib.auth import authenticate
@@ -29,6 +30,49 @@ from .models import (
     normalize_nicop_or_passport,
     normalize_phone,
 )
+
+
+def generate_random_temporary_password(length: int = 16) -> str:
+    """Generate a cryptographically random temporary password meeting portal complexity rules."""
+    target_length = max(14, int(length))
+    upper_pool = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+    lower_pool = "abcdefghijkmnopqrstuvwxyz"
+    digit_pool = "23456789"
+    symbol_pool = "!@#$%^&*-_=+"
+    all_chars = upper_pool + lower_pool + digit_pool + symbol_pool
+
+    chars = [
+        secrets.choice(upper_pool),
+        secrets.choice(upper_pool),
+        secrets.choice(lower_pool),
+        secrets.choice(lower_pool),
+        secrets.choice(digit_pool),
+        secrets.choice(digit_pool),
+        secrets.choice(symbol_pool),
+        secrets.choice(symbol_pool),
+    ]
+    chars.extend(secrets.choice(all_chars) for _ in range(target_length - len(chars)))
+    secrets.SystemRandom().shuffle(chars)
+    return "".join(chars)
+
+
+def validate_password_not_cnic(password: str, cnic: str) -> None:
+    """Reject passwords that equal or contain the account holder's 13-digit or formatted CNIC."""
+    raw_pw = str(password or "")
+    cnic_digits = re.sub(r"\D", "", str(cnic or ""))
+    if len(cnic_digits) != 13:
+        return
+    pw_digits = re.sub(r"\D", "", raw_pw)
+    formatted_cnic = f"{cnic_digits[:5]}-{cnic_digits[5:12]}-{cnic_digits[12]}"
+    if (
+        pw_digits == cnic_digits
+        or cnic_digits in pw_digits
+        or formatted_cnic.lower() in raw_pw.lower()
+    ):
+        raise ValidationError(
+            "Password must never be set to the account holder's CNIC number.",
+            code="password_is_cnic",
+        )
 from .storage import (
     assert_distinct_nicop_checksums,
     validate_and_sanitize_nicop_image,
@@ -325,6 +369,50 @@ class PortalStaffSetPasswordForm(DistinctSetPasswordForm):
                 "autocomplete": "new-password",
             }
         )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        pw1 = cleaned_data.get("new_password1")
+        if pw1 and self.user is not None:
+            try:
+                validate_password_not_cnic(pw1, getattr(self.user, "cnic", ""))
+            except ValidationError as exc:
+                self.add_error("new_password1", exc)
+        return cleaned_data
+
+
+class SuperAdminForgotPasswordForm(forms.Form):
+    """Self-service password recovery request form strictly for verified Super Administrators."""
+
+    email = forms.EmailField(
+        required=True,
+        max_length=254,
+        label="Super Administrator Recovery Email",
+        widget=forms.EmailInput(
+            attrs={
+                "class": "auth-input",
+                "placeholder": "Enter Super Administrator verified email",
+                "autocomplete": "email",
+            }
+        ),
+    )
+
+    def clean_email(self):
+        raw = (self.cleaned_data.get("email") or "").strip()
+        if not raw:
+            raise ValidationError("Email address is required.")
+        return normalize_email_address(raw)
+
+
+class SuperAdminSetPasswordForm(PortalStaffSetPasswordForm):
+    """Super Administrator self-service password reset confirm form clearing temporary-password flag."""
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.must_change_password = False
+        if commit:
+            user.save()
+        return user
 
 
 class PortalStaffPasswordResetForm(PasswordResetForm):
@@ -889,6 +977,7 @@ class OfficerCreateForm(forms.ModelForm):
                 role=cleaned_data.get("role") or User.Role.TEHSILDAR,
             )
             try:
+                validate_password_not_cnic(pw, candidate_user.cnic)
                 validate_password(pw, user=candidate_user)
             except ValidationError as exc:
                 self.add_error("account_password", exc)
@@ -910,9 +999,13 @@ class OfficerCreateForm(forms.ModelForm):
 class OfficerResetPasswordForm(forms.Form):
     """Super Administrator form for resetting an officer's password."""
 
+    generate_random = forms.BooleanField(
+        required=False,
+        label="Generate random temporary password automatically",
+    )
     new_password = forms.CharField(
         min_length=8,
-        required=True,
+        required=False,
         strip=False,
         label="New Password",
         widget=forms.PasswordInput(
@@ -926,7 +1019,7 @@ class OfficerResetPasswordForm(forms.Form):
     )
     confirm_new_password = forms.CharField(
         min_length=8,
-        required=True,
+        required=False,
         strip=False,
         label="Confirm New Password",
         widget=forms.PasswordInput(
@@ -941,12 +1034,14 @@ class OfficerResetPasswordForm(forms.Form):
 
     def __init__(self, officer=None, *args, **kwargs):
         self.officer = officer
+        self.generated_password = None
         super().__init__(*args, **kwargs)
 
     def clean_new_password(self):
         pw = self.cleaned_data.get("new_password")
         if pw:
             try:
+                validate_password_not_cnic(pw, getattr(self.officer, "cnic", ""))
                 validate_password(pw, self.officer)
             except ValidationError as exc:
                 raise ValidationError(exc.messages)
@@ -954,8 +1049,19 @@ class OfficerResetPasswordForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
+        generate_random = bool(cleaned_data.get("generate_random"))
         pw = cleaned_data.get("new_password")
         confirm = cleaned_data.get("confirm_new_password")
+        if generate_random:
+            generated = generate_random_temporary_password()
+            cleaned_data["new_password"] = generated
+            cleaned_data["confirm_new_password"] = generated
+            self.generated_password = generated
+            return cleaned_data
+        if not pw:
+            self.add_error("new_password", "Please enter a new password or generate a random temporary password.")
+        if not confirm:
+            self.add_error("confirm_new_password", "Please confirm the new password.")
         if pw and confirm and pw != confirm:
             self.add_error("confirm_new_password", "Passwords do not match.")
         return cleaned_data
@@ -1405,6 +1511,7 @@ class SuperAdminCreateForm(forms.Form):
                     email=cleaned_data.get("email") or "admin@mirpur.ajk.gov.pk",
                 )
                 try:
+                    validate_password_not_cnic(pw, dummy_user.cnic)
                     validate_password(pw, user=dummy_user)
                 except ValidationError as e:
                     self.add_error("account_password", e)
@@ -1421,6 +1528,7 @@ class SuperAdminCreateForm(forms.Form):
             is_staff=True,
             is_superuser=True,
             is_active=True,
+            must_change_password=True,
         )
         user.set_password(cleaned["account_password"])
         user.save()
@@ -1460,6 +1568,7 @@ class AdminChangePasswordForm(forms.Form):
     def clean_new_password(self):
         pw = self.cleaned_data.get("new_password")
         try:
+            validate_password_not_cnic(pw, getattr(self.user, "cnic", ""))
             validate_password(pw, self.user)
         except ValidationError as e:
             raise ValidationError(e.messages)
@@ -1516,6 +1625,7 @@ class OfficerPasswordChangeForm(forms.Form):
         pw = self.cleaned_data.get("new_password")
         if pw:
             try:
+                validate_password_not_cnic(pw, getattr(self.user, "cnic", ""))
                 validate_password(pw, self.user)
             except ValidationError as e:
                 raise ValidationError(e.messages)

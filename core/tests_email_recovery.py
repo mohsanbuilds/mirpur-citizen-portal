@@ -1,3 +1,4 @@
+import io
 import os
 import re
 import smtplib
@@ -8,6 +9,8 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.core.exceptions import ImproperlyConfigured
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -19,12 +22,20 @@ from core.email_service import (
     hash_security_token,
     send_portal_email,
 )
-from core.forms import CitizenSetPasswordForm, PortalStaffSetPasswordForm
+from core.forms import (
+    CitizenSetPasswordForm,
+    OfficerCreateForm,
+    PortalStaffSetPasswordForm,
+    SuperAdminCreateForm,
+)
 from core.models import (
+    AdminAuditLog,
     AdminEmailChangeRequest,
+    AssistantCommissioner,
     CitizenPasswordResetToken,
     EmailVerificationToken,
     PasswordResetSendLog,
+    Tehsil,
     User,
 )
 
@@ -855,3 +866,432 @@ class EmailRecoveryAndAuthRegressionTests(TestCase):
             authenticate(username=self.dc_officer.cnic, password=self.new_password),
             self.dc_officer,
         )
+
+
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    DEFAULT_FROM_EMAIL="Mirpur Citizen Portal <ssgclucth@gmail.com>",
+    PORTAL_PUBLIC_BASE_URL="https://portal.mirpur.gov.example",
+    PASSWORD_RESET_COOLDOWN_SECONDS=60,
+    PASSWORD_RESET_HOURLY_LIMIT_PER_EMAIL=5,
+    PASSWORD_RESET_HOURLY_LIMIT_PER_IP=15,
+)
+class SuperAdminPasswordRecoveryTests(TestCase):
+    """Security and isolation suite for Super Admin password recovery, CLI recovery, and officer resets."""
+
+    def setUp(self):
+        self.client = Client()
+        self.password = "AdminInitial!2026"
+        self.new_password = "AdminRecovered!2027"
+        self.ac_office, _ = AssistantCommissioner.objects.get_or_create(
+            name="Mirpur", defaults={"is_active": True}
+        )
+        self.tehsil_ref, _ = Tehsil.objects.get_or_create(
+            name="Mirpur",
+            defaults={"ac": self.ac_office, "is_active": True},
+        )
+
+        self.super_admin = User.objects.create_user(
+            cnic="8220199001001",
+            full_name="Verified Super Admin",
+            phone="03009901001",
+            email="verified.sa@example.com",
+            password=self.password,
+            role=User.Role.SUPER_ADMIN,
+            is_staff=True,
+            is_superuser=True,
+            is_active=True,
+            is_email_verified=True,
+            must_change_password=False,
+        )
+        self.unverified_sa = User.objects.create_user(
+            cnic="8220199001002",
+            full_name="Unverified Super Admin",
+            phone="03009901002",
+            email="unverified.sa@example.com",
+            password=self.password,
+            role=User.Role.SUPER_ADMIN,
+            is_staff=True,
+            is_superuser=True,
+            is_active=True,
+            is_email_verified=False,
+            must_change_password=False,
+        )
+        self.dc_officer = User.objects.create_user(
+            cnic="8220199002001",
+            full_name="Deputy Commissioner",
+            phone="03009902001",
+            email="dc.mirpur@example.com",
+            password=self.password,
+            role=User.Role.DC,
+            is_staff=True,
+            is_active=True,
+            is_email_verified=True,
+        )
+        self.ac_officer = User.objects.create_user(
+            cnic="8220199002002",
+            full_name="Assistant Commissioner",
+            phone="03009902002",
+            email="ac.mirpur@example.com",
+            password=self.password,
+            role=User.Role.AC,
+            tehsil="Mirpur",
+            is_staff=True,
+            is_active=True,
+            is_email_verified=True,
+        )
+        self.tehsildar_officer = User.objects.create_user(
+            cnic="8220199002003",
+            full_name="Tehsildar Officer",
+            phone="03009902003",
+            email="tehsildar.mirpur@example.com",
+            password=self.password,
+            role=User.Role.TEHSILDAR,
+            tehsil="Mirpur",
+            is_staff=True,
+            is_active=True,
+            is_email_verified=True,
+        )
+        self.citizen = User.objects.create_user(
+            cnic="8220199003001",
+            full_name="Verified Citizen",
+            phone="03009903001",
+            email="citizen.mirpur@example.com",
+            password=self.password,
+            role=User.Role.CITIZEN,
+            is_active=True,
+            is_email_verified=True,
+            email_verification_required=True,
+        )
+
+        self.staff_login_url = reverse("staff_login")
+        self.sa_forgot_url = reverse("super_admin_forgot_password")
+        self.sa_done_url = reverse("super_admin_forgot_password_done")
+        self.sa_complete_url = reverse("super_admin_password_reset_complete")
+
+    def _extract_sa_reset_path(self, email_message) -> str:
+        match = re.search(
+            r"https?://[^/\s]+(/staff/super-admin/reset-password/[^\s\"'<>]+)",
+            email_message.body,
+        )
+        self.assertIsNotNone(match, f"Super Admin reset URL missing from email: {email_message.body}")
+        return match.group(1)
+
+    def test_staff_login_has_super_admin_recovery_and_no_hardcoded_localhost_links(self):
+        resp = self.client.get(self.staff_login_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, f'href="{self.sa_forgot_url}"')
+        self.assertContains(resp, "Super Admin Forgot Password?")
+        self.assertContains(resp, f'href="{reverse("login")}"')
+        self.assertContains(resp, f'href="{reverse("home")}"')
+        self.assertNotContains(resp, "127.0.0.1:8000")
+        self.assertNotContains(resp, "localhost:8000")
+
+    def test_verified_super_admin_self_service_recovery_single_use_session_invalidation_and_audit(self):
+        session_client = Client()
+        session_client.force_login(self.super_admin)
+        self.assertEqual(session_client.get("/portal-admin/").status_code, 200)
+
+        mail.outbox.clear()
+        resp = self.client.post(
+            self.sa_forgot_url,
+            {"email": self.super_admin.email},
+            REMOTE_ADDR="203.0.113.10",
+        )
+        self.assertRedirects(resp, self.sa_done_url)
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        self.assertEqual(sent.to, [self.super_admin.email])
+        self.assertIn("https://portal.mirpur.gov.example/staff/super-admin/reset-password/", sent.body)
+
+        reset_path = self._extract_sa_reset_path(sent)
+        get_confirm = self.client.get(reset_path)
+        self.assertEqual(get_confirm.status_code, 200)
+        self.assertContains(get_confirm, "Set New Password")
+
+        # Reject CNIC (raw and formatted) as new password
+        for cnic_pw in (self.super_admin.cnic, self.super_admin.formatted_cnic):
+            cnic_resp = self.client.post(
+                reset_path,
+                {"new_password1": cnic_pw, "new_password2": cnic_pw},
+            )
+            self.assertEqual(cnic_resp.status_code, 200)
+            self.assertContains(cnic_resp, "CNIC")
+
+        # Valid new password completes reset
+        ok_resp = self.client.post(
+            reset_path,
+            {"new_password1": self.new_password, "new_password2": self.new_password},
+        )
+        self.assertRedirects(ok_resp, self.sa_complete_url)
+
+        self.super_admin.refresh_from_db()
+        self.assertTrue(self.super_admin.check_password(self.new_password))
+        self.assertFalse(self.super_admin.check_password(self.password))
+        self.assertFalse(self.super_admin.must_change_password)
+
+        # Prior Super Admin session was invalidated
+        after_reset = session_client.get("/portal-admin/")
+        self.assertEqual(after_reset.status_code, 302)
+
+        # Single-use: link cannot be reused
+        reused_get = self.client.get(reset_path)
+        self.assertContains(reused_get, "already been used")
+
+        # Audit log recorded without plaintext password
+        audit = AdminAuditLog.objects.filter(
+            subject=self.super_admin,
+            event=AdminAuditLog.Event.PASSWORD_RESET,
+        ).order_by("-timestamp").first()
+        self.assertIsNotNone(audit)
+        self.assertNotIn(self.new_password, audit.note)
+
+    def test_unverified_dc_ac_tehsildar_citizen_and_unknown_never_receive_sa_reset_generic_response(self):
+        generic_done_html = self.client.get(self.sa_done_url).content.decode("utf-8")
+
+        for idx, target_email in enumerate(
+            [
+                self.unverified_sa.email,
+                self.dc_officer.email,
+                self.ac_officer.email,
+                self.tehsildar_officer.email,
+                self.citizen.email,
+                "nobody@example.com",
+            ],
+            start=1,
+        ):
+            mail.outbox.clear()
+            resp = self.client.post(
+                self.sa_forgot_url,
+                {"email": target_email},
+                REMOTE_ADDR=f"203.0.113.{50 + idx}",
+                follow=True,
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(len(mail.outbox), 0, f"Unexpected email sent for {target_email}")
+            self.assertEqual(resp.content.decode("utf-8"), generic_done_html)
+
+    def test_super_admin_recovery_rate_limiting_enforced(self):
+        mail.outbox.clear()
+        first = self.client.post(
+            self.sa_forgot_url,
+            {"email": self.super_admin.email},
+            REMOTE_ADDR="203.0.113.70",
+        )
+        self.assertRedirects(first, self.sa_done_url)
+        self.assertEqual(len(mail.outbox), 1)
+
+        second = self.client.post(
+            self.sa_forgot_url,
+            {"email": self.super_admin.email},
+            REMOTE_ADDR="203.0.113.70",
+        )
+        self.assertEqual(second.status_code, 200)
+        self.assertContains(second, "Please wait a moment")
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_super_admin_token_cannot_be_used_on_citizen_endpoint_and_vice_versa(self):
+        mail.outbox.clear()
+        self.client.post(
+            self.sa_forgot_url,
+            {"email": self.super_admin.email},
+            REMOTE_ADDR="203.0.113.80",
+        )
+        sa_path = self._extract_sa_reset_path(mail.outbox[0])
+        sa_token = sa_path.strip("/").split("/")[-1]
+
+        # Super Admin token fails on citizen reset endpoint
+        citizen_confirm_url = reverse("citizen_password_reset_confirm", kwargs={"token": sa_token})
+        resp = self.client.get(citizen_confirm_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, "Create a strong new password")
+
+        # Citizen token fails on Super Admin reset endpoint
+        mail.outbox.clear()
+        self.client.post(
+            reverse("citizen_forgot_password"),
+            {"email": self.citizen.email},
+            REMOTE_ADDR="203.0.113.81",
+        )
+        c_match = re.search(r"(/reset-password/[^\s\"'<>]+)", mail.outbox[0].body)
+        self.assertIsNotNone(c_match)
+        c_token = c_match.group(1).strip("/").split("/")[-1]
+        sa_confirm_with_c_token = reverse("super_admin_password_reset_confirm", kwargs={"token": c_token})
+        sa_resp = self.client.get(sa_confirm_with_c_token)
+        self.assertContains(sa_resp, "restricted to eligible Super Administrator accounts")
+
+    def test_super_admin_expired_and_superseded_tokens_rejected(self):
+        mail.outbox.clear()
+        self.client.post(
+            self.sa_forgot_url,
+            {"email": self.super_admin.email},
+            REMOTE_ADDR="203.0.113.82",
+        )
+        first_path = self._extract_sa_reset_path(mail.outbox[0])
+
+        # Advance timestamps outside cooldown window cleanly and issue a newer token
+        PasswordResetSendLog.objects.filter(email=self.super_admin.email).update(
+            timestamp=timezone.now() - timedelta(minutes=5)
+        )
+        self.client.post(
+            self.sa_forgot_url,
+            {"email": self.super_admin.email},
+            REMOTE_ADDR="203.0.113.83",
+        )
+        second_path = self._extract_sa_reset_path(mail.outbox[-1])
+
+        # First link is superseded
+        resp_old = self.client.get(first_path)
+        self.assertContains(resp_old, "newer password reset link was issued")
+
+        # Expire the second token explicitly
+        second_token = second_path.strip("/").split("/")[-1]
+        CitizenPasswordResetToken.objects.filter(
+            token_hash=hash_security_token(second_token)
+        ).update(expires_at=timezone.now() - timedelta(minutes=1))
+        resp_exp = self.client.get(second_path)
+        self.assertContains(resp_exp, "expired")
+
+    def test_super_admin_recovery_email_verification_in_my_account(self):
+        client = Client()
+        client.force_login(self.unverified_sa)
+        mail.outbox.clear()
+        resp = client.post(
+            reverse("admin_my_account"),
+            {"action": "verify_recovery_email"},
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        match = re.search(
+            r"https?://[^/\s]+(/portal-admin/my-account/verify-email/[^\s\"'<>]+)",
+            mail.outbox[0].body,
+        )
+        self.assertIsNotNone(match)
+        verify_path = match.group(1)
+
+        # Foreign Super Admin cannot redeem it
+        foreign_client = Client()
+        foreign_client.force_login(self.super_admin)
+        foreign_client.get(verify_path)
+        self.unverified_sa.refresh_from_db()
+        self.assertFalse(self.unverified_sa.is_email_verified)
+
+        # Owner Super Admin redeems it
+        ok_resp = client.get(verify_path, follow=True)
+        self.assertEqual(ok_resp.status_code, 200)
+        self.unverified_sa.refresh_from_db()
+        self.assertTrue(self.unverified_sa.is_email_verified)
+
+    def test_officer_random_temp_reset_rejects_cnic_and_preserves_role_restrictions(self):
+        sa_client = Client()
+        sa_client.force_login(self.super_admin)
+
+        # CNIC rejected in OfficerResetPasswordForm endpoint
+        cnic_reset = sa_client.post(
+            f"/portal-admin/officers/{self.dc_officer.id}/reset-password/",
+            {"new_password": self.dc_officer.cnic, "confirm_new_password": self.dc_officer.cnic},
+            follow=True,
+        )
+        self.assertContains(cnic_reset, "CNIC")
+        self.assertIsNotNone(authenticate(username=self.dc_officer.cnic, password=self.password))
+
+        # CNIC rejected in OfficerCreateForm
+        create_form = OfficerCreateForm(
+            data={
+                "full_name": "Test Tehsildar",
+                "cnic": "82201-5555555-1",
+                "phone": "03005555551",
+                "email": "test.teh@example.com",
+                "role": User.Role.TEHSILDAR,
+                "ac_jurisdiction": str(self.ac_office.id),
+                "tehsil_jurisdiction": str(self.tehsil_ref.id),
+                "account_password": "8220155555551",
+                "confirm_password": "8220155555551",
+            }
+        )
+        self.assertFalse(create_form.is_valid())
+        self.assertIn("account_password", create_form.errors)
+
+        # Server-side random temporary password reset works for DC/AC/Tehsildar
+        officer_session = Client()
+        officer_session.force_login(self.dc_officer)
+        self.assertEqual(officer_session.get("/dashboard/dc/").status_code, 200)
+
+        rand_resp = sa_client.post(
+            f"/portal-admin/officers/{self.dc_officer.id}/reset-password/",
+            {"generate_random": "on"},
+            follow=True,
+        )
+        self.assertEqual(rand_resp.status_code, 200)
+        self.dc_officer.refresh_from_db()
+        self.assertFalse(self.dc_officer.check_password(self.password))
+        self.assertFalse(self.dc_officer.must_change_password)
+        # Old session invalidated
+        self.assertEqual(officer_session.get("/dashboard/dc/").status_code, 302)
+
+        # Newly provisioned Super Admin requires password change at first login
+        sa_create = SuperAdminCreateForm(
+            data={
+                "full_name": "Handover Admin",
+                "cnic": "82201-6666666-1",
+                "phone": "03006666661",
+                "email": "handover.sa@example.com",
+                "account_password": "HandoverTemp!2026",
+                "confirm_password": "HandoverTemp!2026",
+            }
+        )
+        self.assertTrue(sa_create.is_valid(), sa_create.errors)
+        new_sa = sa_create.save()
+        self.assertTrue(new_sa.must_change_password)
+
+    def test_emergency_cli_super_admin_recovery_and_role_restrictions(self):
+        # Rejects non-Super Admin roles cleanly
+        for non_sa in (self.dc_officer, self.ac_officer, self.tehsildar_officer, self.citizen):
+            with self.assertRaises(CommandError):
+                call_command("recover_super_admin", cnic=non_sa.cnic, yes=True)
+
+        # Works for unverified active Super Admin, forces change on first login, revokes sessions, audits cleanly
+        active_sa_client = Client()
+        active_sa_client.force_login(self.unverified_sa)
+        self.assertEqual(active_sa_client.get("/portal-admin/").status_code, 200)
+
+        out = io.StringIO()
+        call_command(
+            "recover_super_admin",
+            cnic=self.unverified_sa.formatted_cnic,
+            reason="Host emergency lockout recovery test",
+            yes=True,
+            stdout=out,
+        )
+        output_text = out.getvalue()
+        pw_match = re.search(r"Temporary Password \(shown once\): (\S+)", output_text)
+        self.assertIsNotNone(pw_match, f"Temporary password not printed cleanly: {output_text}")
+        temp_pw = pw_match.group(1)
+
+        self.unverified_sa.refresh_from_db()
+        self.assertTrue(self.unverified_sa.must_change_password)
+        self.assertTrue(self.unverified_sa.check_password(temp_pw))
+        self.assertFalse(self.unverified_sa.check_password(self.password))
+        self.assertNotEqual(re.sub(r"\D", "", temp_pw), self.unverified_sa.cnic)
+
+        # Active session revoked
+        self.assertEqual(active_sa_client.get("/portal-admin/").status_code, 302)
+
+        # Logging in with temporary password forces /staff/change-password/
+        fresh_client = Client()
+        login_resp = fresh_client.post(
+            self.staff_login_url,
+            {"identifier": self.unverified_sa.cnic, "password": temp_pw},
+        )
+        self.assertRedirects(login_resp, reverse("staff_change_password"), fetch_redirect_response=False)
+
+        # Audit log created without plaintext password
+        audit = AdminAuditLog.objects.filter(
+            subject=self.unverified_sa,
+            event=AdminAuditLog.Event.PASSWORD_RESET,
+        ).order_by("-timestamp").first()
+        self.assertIsNotNone(audit)
+        self.assertEqual(audit.from_value, "Emergency CLI Recovery")
+        self.assertNotIn(temp_pw, audit.note)
+
