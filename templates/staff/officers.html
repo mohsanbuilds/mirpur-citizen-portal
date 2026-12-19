@@ -1204,7 +1204,12 @@
                               type="button"
                               class="action-menu-item is-warn"
                               role="menuitem"
-                              onclick="closeAllActionMenus(); openDeactivateModal('{{ off.id }}', '{{ off.full_name|escapejs }}', '{{ off.get_role_display|escapejs }}', {{ off.open_assignments_count|default:0 }}, '{{ off.open_assignment_refs_csv|escapejs }}')"
+                              data-id="{{ off.id }}"
+                              data-name="{{ off.full_name|escape }}"
+                              data-role="{{ off.get_role_display|escape }}"
+                              data-open-count="{{ off.open_assignments_count|default:0 }}"
+                              data-open-refs="{{ off.open_assignment_refs_csv|escape }}"
+                              onclick="closeAllActionMenus(); openDeactivateModal(this.dataset.id, this.dataset.name, this.dataset.role, this.dataset.openCount, this.dataset.openRefs)"
                             >
                               <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
                               <span>Deactivate</span>
@@ -1223,7 +1228,12 @@
                             type="button"
                             class="action-menu-item is-archive"
                             role="menuitem"
-                            onclick="closeAllActionMenus(); openArchiveModal('{{ off.id }}', '{{ off.full_name|escapejs }}', '{{ off.get_role_display|escapejs }}', {{ off.open_assignments_count|default:0 }}, '{{ off.open_assignment_refs_csv|escapejs }}')"
+                            data-id="{{ off.id }}"
+                            data-name="{{ off.full_name|escape }}"
+                            data-role="{{ off.get_role_display|escape }}"
+                            data-open-count="{{ off.open_assignments_count|default:0 }}"
+                            data-open-refs="{{ off.open_assignment_refs_csv|escape }}"
+                            onclick="closeAllActionMenus(); openArchiveModal(this.dataset.id, this.dataset.name, this.dataset.role, this.dataset.openCount, this.dataset.openRefs)"
                           >
                             <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
                             <span>Archive Officer</span>
@@ -1236,7 +1246,16 @@
                           type="button"
                           class="action-menu-item is-danger"
                           role="menuitem"
-                          onclick="closeAllActionMenus(); openDeleteModal('{{ off.id }}', '{{ off.full_name|escapejs }}', '{{ off.get_role_display|escapejs }}', '{{ off.formatted_cnic|default:off.cnic|escapejs }}', '{{ off.cnic|escapejs }}', {{ off.has_operational_history|yesno:'true,false' }}, {{ off.is_archived|yesno:'true,false' }}, {{ off.open_assignments_count|default:0 }}, '{{ off.open_assignment_refs_csv|escapejs }}')"
+                          data-id="{{ off.id }}"
+                          data-name="{{ off.full_name|escape }}"
+                          data-role="{{ off.get_role_display|escape }}"
+                          data-formatted-cnic="{{ off.formatted_cnic|default:off.cnic|escape }}"
+                          data-cnic="{{ off.cnic|escape }}"
+                          data-has-history="{{ off.has_operational_history|yesno:'true,false' }}"
+                          data-is-archived="{{ off.is_archived|yesno:'true,false' }}"
+                          data-open-count="{{ off.open_assignments_count|default:0 }}"
+                          data-open-refs="{{ off.open_assignment_refs_csv|escape }}"
+                          onclick="closeAllActionMenus(); openDeleteModal(this.dataset.id, this.dataset.name, this.dataset.role, this.dataset.formattedCnic, this.dataset.cnic, this.dataset.hasHistory, this.dataset.isArchived, this.dataset.openCount, this.dataset.openRefs)"
                         >
                           <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                           <span>Delete Permanently</span>
@@ -2168,14 +2187,17 @@
 
       window.openDeleteModal = function(officerId, officerName, officerRole, formattedCnic, rawCnic, hasHistory, isArchived, openCount, openRefsCsv) {
         if (!deleteModal || !deleteForm) return;
+        var parseBool = function (val) {
+          return val === true || val === "true";
+        };
         currentDeleteContext = {
           officerId: officerId,
           officerName: officerName,
           officerRole: officerRole,
           formattedCnic: formattedCnic,
           rawCnic: rawCnic,
-          hasHistory: Boolean(hasHistory),
-          isArchived: Boolean(isArchived),
+          hasHistory: parseBool(hasHistory),
+          isArchived: parseBool(isArchived),
           openCount: openCount,
           openRefsCsv: openRefsCsv
         };
