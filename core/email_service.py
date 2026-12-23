@@ -225,10 +225,12 @@ def check_password_reset_send_limits(
     hourly_ip_limit = max(1, int(getattr(settings, "PASSWORD_RESET_HOURLY_LIMIT_PER_IP", 15)))
 
     lookup_email = str(email or "").strip().lower()
+    throttled_request_q = Q(was_delivered=True) | Q(user__isnull=True)
     if lookup_email and cooldown > 0:
         cutoff = now - timedelta(seconds=cooldown)
         latest = (
             PasswordResetSendLog.objects.filter(
+                throttled_request_q,
                 scope=scope,
                 email__iexact=lookup_email,
                 timestamp__gte=cutoff,
@@ -247,6 +249,7 @@ def check_password_reset_send_limits(
     hour_cutoff = now - timedelta(hours=1)
     if lookup_email:
         recent_email_logs = PasswordResetSendLog.objects.filter(
+            throttled_request_q,
             scope=scope,
             email__iexact=lookup_email,
             timestamp__gte=hour_cutoff,
@@ -266,6 +269,7 @@ def check_password_reset_send_limits(
 
     if ip_address:
         recent_ip_logs = PasswordResetSendLog.objects.filter(
+            throttled_request_q,
             scope=scope,
             ip_address=ip_address,
             timestamp__gte=hour_cutoff,
@@ -283,6 +287,20 @@ def check_password_reset_send_limits(
                 "Too many password reset requests from your connection. Please try again later.",
             )
 
+        failed_ip_count = PasswordResetSendLog.objects.filter(
+            scope=scope,
+            ip_address=ip_address,
+            user__isnull=False,
+            was_delivered=False,
+            timestamp__gte=hour_cutoff,
+        ).count()
+        if failed_ip_count >= max(hourly_ip_limit * 2, 30):
+            return (
+                False,
+                60,
+                "Too many password reset attempts from your connection. Please try again later.",
+            )
+
     return (True, 0, "")
 
 
@@ -294,7 +312,7 @@ def record_password_reset_send_attempt(
     scope: str = PasswordResetSendLog.Scope.CITIZEN,
     was_delivered: bool = True,
 ) -> None:
-    """Persist a rate-limiting audit row for password-reset requests."""
+    """Persist a rate-limiting audit row; neutral (user=None) attempts are never logged as delivered."""
     cleaned_email = str(email or "").strip().lower()
     if cleaned_email and ip_address:
         PasswordResetSendLog.objects.create(
@@ -302,7 +320,7 @@ def record_password_reset_send_attempt(
             email=cleaned_email,
             ip_address=ip_address,
             scope=scope,
-            was_delivered=was_delivered,
+            was_delivered=bool(was_delivered) if user is not None else False,
         )
 
 

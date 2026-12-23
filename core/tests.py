@@ -281,6 +281,32 @@ class CitizenProfileAndSecurityTests(TestCase):
     def test_profile_email_is_optional_and_can_be_cleared(self):
         """Email is optional and can be cleared with current password."""
         self.client.force_login(self.citizen)
+        # Updating email to one already used by another citizen or staff account is rejected case-insensitively
+        staff_collision = UserModel.objects.create_user(
+            cnic="8220199990001",
+            full_name="Portal Officer",
+            phone="03009990001",
+            email="staff.unique@example.com",
+            password="StrongPassword123!",
+            role=User.Role.DC,
+            is_staff=True,
+        )
+        for colliding_addr in ("OTHER@EXAMPLE.COM", "STAFF.UNIQUE@EXAMPLE.COM"):
+            dup_resp = self.client.post(
+                "/profile/",
+                {
+                    "full_name": "Original Name",
+                    "phone": "03001111111",
+                    "email": colliding_addr,
+                    "current_password": "StrongPassword123!",
+                },
+            )
+            self.assertEqual(dup_resp.status_code, 200)
+            self.assertContains(dup_resp, "This email address is already in use")
+            self.citizen.refresh_from_db()
+            self.assertEqual(self.citizen.email, "original@example.com")
+        _ = staff_collision
+
         response = self.client.post(
             "/profile/",
             {
@@ -418,6 +444,101 @@ class CitizenPasswordChangeTests(TestCase):
         # Authenticating with new password works
         auth_user = UserModel.objects.filter(cnic="8220133333333").first()
         self.assertTrue(auth_user.check_password("BrandNewPassword123!"))
+
+    def test_password_change_enforces_phase1_composition_and_similarity_rules(self):
+        """Citizen password change rejects missing character classes and personal-info similarity."""
+        self.client.force_login(self.citizen)
+        weak_cases = [
+            "alllowercase1!",
+            "ALLUPPERCASE1!",
+            "NoDigitsHere!Aa",
+            "NoSpecialChar123Aa",
+            "P@ssw0rd",
+            "8220133333333!Aa",
+        ]
+        for candidate_pw in weak_cases:
+            resp = self.client.post(
+                "/profile/change-password/",
+                {
+                    "old_password": "OldPassword123!",
+                    "new_password1": candidate_pw,
+                    "new_password2": candidate_pw,
+                },
+            )
+            self.assertEqual(resp.status_code, 200, f"Expected form error for {candidate_pw}")
+            self.citizen.refresh_from_db()
+            self.assertTrue(self.citizen.check_password("OldPassword123!"))
+
+        # Special characters including ! @ # $ % & * and long passphrases are accepted without max-length trap
+        long_valid = "MirpurValidPass2027*" + ("Aa1" * 18)
+        ok_resp = self.client.post(
+            "/profile/change-password/",
+            {
+                "old_password": "OldPassword123!",
+                "new_password1": long_valid,
+                "new_password2": long_valid,
+            },
+        )
+        self.assertRedirects(ok_resp, "/profile/")
+        self.citizen.refresh_from_db()
+        self.assertTrue(self.citizen.check_password(long_valid))
+
+    def test_password_change_rejects_current_password_reuse_without_session_invalidation(self):
+        """Reusing current password is rejected without changing password or invalidating sessions."""
+        other_client = Client()
+        other_client.force_login(self.citizen)
+        other_session_key = other_client.session.session_key
+
+        self.client.force_login(self.citizen)
+        current_session_key = self.client.session.session_key
+
+        # 1. Correct current password supplied as the new password is rejected cleanly
+        same_resp = self.client.post(
+            "/profile/change-password/",
+            {
+                "old_password": "OldPassword123!",
+                "new_password1": "OldPassword123!",
+                "new_password2": "OldPassword123!",
+            },
+        )
+        self.assertEqual(same_resp.status_code, 200)
+        self.assertContains(same_resp, "Your new password must be different from your current password.")
+        self.citizen.refresh_from_db()
+        self.assertTrue(self.citizen.check_password("OldPassword123!"))
+        self.assertTrue(Session.objects.filter(session_key=current_session_key).exists())
+        self.assertTrue(Session.objects.filter(session_key=other_session_key).exists())
+        self.assertEqual(other_client.get("/profile/").status_code, 200)
+
+        # 2. Incorrect old password is still rejected without touching password or sessions
+        wrong_old_resp = self.client.post(
+            "/profile/change-password/",
+            {
+                "old_password": "WrongOldPassword123!",
+                "new_password1": "DistinctValidPass!2027",
+                "new_password2": "DistinctValidPass!2027",
+            },
+        )
+        self.assertEqual(wrong_old_resp.status_code, 200)
+        self.assertContains(wrong_old_resp, "Your old password was entered incorrectly")
+        self.citizen.refresh_from_db()
+        self.assertTrue(self.citizen.check_password("OldPassword123!"))
+        self.assertTrue(Session.objects.filter(session_key=other_session_key).exists())
+
+        # 3. Genuinely different valid password is accepted and invalidates other sessions
+        valid_resp = self.client.post(
+            "/profile/change-password/",
+            {
+                "old_password": "OldPassword123!",
+                "new_password1": "DistinctValidPass!2027",
+                "new_password2": "DistinctValidPass!2027",
+            },
+        )
+        self.assertRedirects(valid_resp, "/profile/")
+        self.citizen.refresh_from_db()
+        self.assertFalse(self.citizen.check_password("OldPassword123!"))
+        self.assertTrue(self.citizen.check_password("DistinctValidPass!2027"))
+        self.assertEqual(self.client.get("/dashboard/citizen/").status_code, 200)
+        self.assertFalse(Session.objects.filter(session_key=other_session_key).exists())
 
 
 class ObjectLevelAccessAndTrackingTests(TestCase):
@@ -757,12 +878,16 @@ class CitizenRegistrationStatisticsTests(TestCase):
             2,
         )
 
-        # Duplicate CNIC signup leaves total unchanged and never overwrites existing account
+        # Duplicate CNIC signup is rejected with clear message and leaves existing account untouched
         dup_response = self.client.post(
             "/register/",
             {**payload, "cnic": "8220190000010", "email": "dupattempt@example.com"},
         )
-        self.assertEqual(dup_response.status_code, 302)
+        self.assertEqual(dup_response.status_code, 200)
+        self.assertContains(
+            dup_response,
+            "This CNIC is already registered. Please sign in or recover your existing account.",
+        )
         self.assertEqual(
             self.client.get("/api/statistics/").json()["total"],
             2,
@@ -9124,15 +9249,15 @@ class CitizenSignupEmailVerificationTests(TestCase):
         self.assertTrue(user.email_verification_required)
         self.assertFalse(user.is_email_verified)
         self.assertIsNone(user.email_verified_at)
-        # Trims whitespace and lowercases ONLY domain; preserves dots and +tag
-        self.assertEqual(user.email, "Citizen.User+tag@gmail.com")
+        # Trims whitespace and lowercases complete email address
+        self.assertEqual(user.email, "citizen.user+tag@gmail.com")
         self.assertTrue(user.needs_email_verification)
 
         # Verify "Check Your Email" page displays masked email, spam tip, resend controls, sign-in link
         pending_html = self.client.get(self.pending_url).content.decode("utf-8")
         self.assertIn("Check Your Email", pending_html)
-        self.assertIn("C***g@gmail.com", pending_html)
-        self.assertNotIn("Citizen.User+tag@gmail.com", pending_html)
+        self.assertIn("c***g@gmail.com", pending_html)
+        self.assertNotIn("citizen.user+tag@gmail.com", pending_html)
         self.assertIn("Spam / Junk", pending_html)
         self.assertIn("Resend Verification Email", pending_html)
         self.assertIn("Back to Sign In", pending_html)
@@ -9143,7 +9268,7 @@ class CitizenSignupEmailVerificationTests(TestCase):
         self.assertEqual(sent.subject, "Verify your email \u2014 Mirpur Citizen Portal")
         self.assertIn("Mirpur Citizen Portal", sent.from_email)
         self.assertEqual(sent.from_email, settings.DEFAULT_FROM_EMAIL)
-        self.assertEqual(sent.to, ["Citizen.User+tag@gmail.com"])
+        self.assertEqual(sent.to, ["citizen.user+tag@gmail.com"])
         self.assertIn("24 hours", sent.body)
         self.assertIn("If you did not request this registration, you can ignore this email.", sent.body)
         self.assertNotIn("Identity verified", sent.body)
@@ -9436,7 +9561,7 @@ class CitizenSignupEmailVerificationTests(TestCase):
         )
         self.assertRedirects(ok_resp, self.pending_url)
         user.refresh_from_db()
-        self.assertEqual(user.email, "Corrected.User+v2@gmail.com")
+        self.assertEqual(user.email, "corrected.user+v2@gmail.com")
         self.assertFalse(user.is_email_verified)
 
         # Old link rejected
@@ -9452,7 +9577,7 @@ class CitizenSignupEmailVerificationTests(TestCase):
         self.assertTrue(user.is_email_verified)
 
     def test_duplicate_signup_and_db_constraint_prevent_overwrite_and_enumeration(self):
-        # Create existing citizen (even with verified email)
+        # Create existing citizen (even with verified email), legacy unverified citizen, pending citizen, and staff
         self.client.post(
             self.signup_url,
             {
@@ -9469,39 +9594,123 @@ class CitizenSignupEmailVerificationTests(TestCase):
         original.refresh_from_db()
         original_pw_hash = original.password
 
-        # Repeated signup with same email (different casing/whitespace) OR same CNIC must NOT leak or overwrite
-        dup_email_resp = self.client.post(
-            self.signup_url,
-            {
-                "full_name": "Attacker Overwrite",
-                "cnic": "8220166001099",
-                "phone": "03009999998",
-                "email": "  FIRST.user+main@GMAIL.COM  ",
-                "password": "AttackerPassword!999",
-                "confirm_password": "AttackerPassword!999",
-                "role": User.Role.DC,
-            },
+        legacy_unverified = User.objects.create_user(
+            cnic="8220166001070",
+            full_name="Legacy Unverified Citizen",
+            phone="03006601070",
+            email="legacy.shared@example.com",
+            password=self.password,
+            role=User.Role.CITIZEN,
+            is_email_verified=False,
+            email_verification_required=False,
         )
-        dup_cnic_resp = self.client.post(
+        staff_user = User.objects.create_user(
+            cnic="8220166009070",
+            full_name="Officer Shared Email",
+            phone="03006609070",
+            email="officer.shared@example.com",
+            password=self.password,
+            role=User.Role.AC,
+            tehsil="Mirpur",
+            is_staff=True,
+        )
+
+        # Repeated signup with same email (different casing/whitespace) across citizen or staff must reject cleanly
+        for collision_idx, colliding_email in enumerate(
+            [
+                "  FIRST.user+main@GMAIL.COM  ",
+                "LEGACY.SHARED@EXAMPLE.COM",
+                "Officer.Shared@Example.COM",
+            ],
+            start=1,
+        ):
+            probe_client = Client()
+            dup_email_resp = probe_client.post(
+                self.signup_url,
+                {
+                    "full_name": "Duplicate Email Attempt",
+                    "cnic": f"822016600109{collision_idx}",
+                    "phone": f"0300999999{collision_idx}",
+                    "email": colliding_email,
+                    "password": "AttackerPassword!999",
+                    "confirm_password": "AttackerPassword!999",
+                    "role": User.Role.DC,
+                },
+            )
+            self.assertEqual(dup_email_resp.status_code, 200)
+            self.assertContains(
+                dup_email_resp,
+                "This email address is already in use. Please sign in or use account recovery.",
+            )
+            self.assertFalse(User.objects.filter(cnic=f"822016600109{collision_idx}").exists())
+            self.assertNotIn("pending_verification_email", probe_client.session)
+
+        # Repeated signup with same CNIC (raw or hyphenated) rejects cleanly and preserves existing record
+        cnic_probe_client = Client()
+        dup_cnic_resp = cnic_probe_client.post(
             self.signup_url,
             {
                 "full_name": "Attacker CNIC Overwrite",
-                "cnic": "8220166001006",
+                "cnic": "82201-6600100-6",
                 "phone": "03009999997",
-                "email": "attacker@example.com",
+                "email": "attacker.unique@example.com",
                 "password": "AttackerPassword!999",
                 "confirm_password": "AttackerPassword!999",
             },
         )
-        # Same public pending response, zero account creation or alteration
-        self.assertRedirects(dup_email_resp, self.pending_url)
-        self.assertRedirects(dup_cnic_resp, self.pending_url)
-        self.assertFalse(User.objects.filter(cnic="8220166001099").exists())
+        self.assertEqual(dup_cnic_resp.status_code, 200)
+        self.assertContains(
+            dup_cnic_resp,
+            "This CNIC is already registered. Please sign in or recover your existing account.",
+        )
+        self.assertNotIn("pending_verification_email", cnic_probe_client.session)
         original.refresh_from_db()
         self.assertEqual(original.full_name, "Original Account Owner")
         self.assertEqual(original.password, original_pw_hash)
         self.assertEqual(original.email, "first.user+main@gmail.com")
         self.assertEqual(original.role, User.Role.CITIZEN)
+        legacy_unverified.refresh_from_db()
+        staff_user.refresh_from_db()
+
+        # Pending registration collision keeps existing pending account & password intact without verifying email
+        pending_client = Client()
+        pending_client.post(
+            self.signup_url,
+            {
+                "full_name": "Pending Citizen",
+                "cnic": "8220166001071",
+                "phone": "03006601071",
+                "email": "Pending.Case@EXAMPLE.com",
+                "password": self.password,
+                "confirm_password": self.password,
+            },
+        )
+        pending_user = User.objects.get(cnic="8220166001071")
+        self.assertEqual(pending_user.email, "pending.case@example.com")
+        dup_pending_resp = pending_client.post(
+            self.signup_url,
+            {
+                "full_name": "Pending Retry Name",
+                "cnic": "8220166001071",
+                "phone": "03006601079",
+                "email": "pending.case@example.com",
+                "password": "DifferentPassword!999",
+                "confirm_password": "DifferentPassword!999",
+            },
+        )
+        self.assertEqual(dup_pending_resp.status_code, 200)
+        self.assertContains(
+            dup_pending_resp,
+            "This CNIC is already registered. Please sign in or recover your existing account.",
+        )
+        self.assertContains(
+            dup_pending_resp,
+            "This email address is already in use. Please sign in or use account recovery.",
+        )
+        pending_user.refresh_from_db()
+        self.assertEqual(User.objects.filter(cnic="8220166001071").count(), 1)
+        self.assertTrue(pending_user.check_password(self.password))
+        self.assertFalse(pending_user.is_email_verified)
 
         # DB partial unique constraint blocks concurrent case-variant pending/verified email directly
         from django.db import IntegrityError, transaction
@@ -9589,7 +9798,7 @@ class CitizenSignupEmailVerificationTests(TestCase):
         self.assertContains(blocked_hourly, "Hourly verification email limit reached")
         self.assertEqual(len(mail.outbox), 5)
 
-        # Resending unknown email gives neutral response and sends zero emails
+        # Resending unknown email gives neutral response, sends zero emails, and never sets was_delivered=True
         unknown_resp = self.client.post(
             self.resend_url,
             {"email": "doesnotexist@example.com"},
@@ -9598,6 +9807,19 @@ class CitizenSignupEmailVerificationTests(TestCase):
         )
         self.assertContains(unknown_resp, "If a pending citizen registration matches that email address")
         self.assertEqual(len(mail.outbox), 5)
+        self.assertTrue(
+            EmailVerificationSendLog.objects.filter(
+                email="doesnotexist@example.com",
+                user__isnull=True,
+                was_delivered=False,
+            ).exists()
+        )
+        self.assertFalse(
+            EmailVerificationSendLog.objects.filter(
+                user__isnull=True,
+                was_delivered=True,
+            ).exists()
+        )
 
         # IP limit enforced independently across multiple distinct emails, ignoring spoofed X-Forwarded-For
         for n in range(4):
@@ -9734,3 +9956,71 @@ class CitizenSignupEmailVerificationTests(TestCase):
             {"identifier": "legacy.dc@example.invalid", "password": self.password},
         )
         self.assertEqual(staff_login.status_code, 302)
+
+    def test_signup_password_policy_enforcement_and_existing_citizen_compatibility(self):
+        """Registration enforces 8-char 4-class, common, similarity, and match rules without breaking legacy logins."""
+        invalid_passwords = [
+            ("Short1!", "Short1!", "at least 8 characters"),
+            ("lowercaseonly1!", "lowercaseonly1!", "one uppercase letter"),
+            ("UPPERCASEONLY1!", "UPPERCASEONLY1!", "one lowercase letter"),
+            ("NoDigitsHere!Aa", "NoDigitsHere!Aa", "one number"),
+            ("NoSpecialChar123Aa", "NoSpecialChar123Aa", "one special character"),
+            ("P@ssw0rd", "P@ssw0rd", "too common"),
+            ("8220166001055!Aa", "8220166001055!Aa", "too similar"),
+            ("TariqMahmood!1", "TariqMahmood!1", "too similar"),
+            ("03006601055!Aa", "03006601055!Aa", "too similar"),
+            ("ValidCitizen!2026", "MismatchCitizen!2026", "Passwords do not match."),
+        ]
+        for idx, (pw, cpw, expected_err) in enumerate(invalid_passwords, start=1):
+            resp = self.client.post(
+                self.signup_url,
+                {
+                    "full_name": "Tariq Mahmood",
+                    "cnic": "8220166001055",
+                    "phone": "03006601055",
+                    "email": "tariq.policy@example.com",
+                    "password": pw,
+                    "confirm_password": cpw,
+                },
+            )
+            self.assertEqual(resp.status_code, 200, f"Case {idx} should stay on form")
+            self.assertContains(resp, expected_err)
+            self.assertFalse(User.objects.filter(cnic="8220166001055").exists())
+
+        # Legacy verified citizen created before password composition policy still logs in without forced change
+        legacy_weak_user = User.objects.create_user(
+            cnic="8220166001056",
+            full_name="Existing Citizen",
+            phone="03006601056",
+            email="existing.weak@example.com",
+            password="oldlegacyvalue",
+            role=User.Role.CITIZEN,
+            is_active=True,
+            is_email_verified=True,
+            email_verification_required=True,
+        )
+        login_resp = self.client.post(
+            self.login_url,
+            {"cnic": legacy_weak_user.cnic, "password": "oldlegacyvalue"},
+        )
+        self.assertRedirects(login_resp, "/dashboard/citizen/")
+        self.client.logout()
+
+        # Long passphrase with allowed special symbols succeeds
+        long_pass = "CitizenPass!@#&*2026_" + ("Xy9" * 16)
+        ok_resp = self.client.post(
+            self.signup_url,
+            {
+                "full_name": "Tariq Mahmood",
+                "cnic": "8220166001055",
+                "phone": "03006601055",
+                "email": "  Tariq.Policy@EXAMPLE.COM  ",
+                "password": long_pass,
+                "confirm_password": long_pass,
+            },
+        )
+        self.assertRedirects(ok_resp, self.pending_url)
+        created = User.objects.get(cnic="8220166001055")
+        self.assertEqual(created.email, "tariq.policy@example.com")
+        self.assertTrue(created.check_password(long_pass))
+        self.assertFalse(created.is_email_verified)

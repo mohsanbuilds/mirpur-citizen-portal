@@ -35,18 +35,14 @@ def normalize_cnic(raw_cnic: str) -> str:
 
 
 def normalize_email_address(raw_email: str) -> str:
-    """Trim surrounding whitespace, validate with Django's validator, and lowercase domain only.
-
-    Preserves local-part characters such as Gmail dots and '+tag' subaddressing.
-    """
+    """Trim surrounding whitespace, validate with Django's validator, and lowercase completely."""
     cleaned = str(raw_email or "").strip()
     if not cleaned:
         raise ValidationError("Email address is required.")
     if any(ord(ch) < 32 or ch.isspace() for ch in cleaned):
         raise ValidationError("Enter a valid email address without spaces.")
     django_validate_email(cleaned)
-    local_part, domain_part = cleaned.rsplit("@", 1)
-    return f"{local_part}@{domain_part.lower()}"
+    return cleaned.lower()
 
 
 def normalize_phone(raw_phone: str) -> str:
@@ -157,7 +153,7 @@ class UserManager(BaseUserManager):
         phone = normalize_phone(phone)
         email = extra_fields.pop("email", None)
         if email:
-            email = self.normalize_email(str(email).strip())
+            email = str(email).strip().lower()
         else:
             email = ""
 
@@ -341,6 +337,8 @@ class User(AbstractBaseUser, PermissionsMixin):
             self.cnic = normalize_cnic(self.cnic)
         if self.phone:
             self.phone = normalize_phone(self.phone)
+        if self.email:
+            self.email = str(self.email).strip().lower()
 
 
 class AssistantCommissioner(models.Model):
@@ -1439,7 +1437,13 @@ class EmailVerificationSendLog(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.event_type} from {self.ip_address} ({'sent' if self.was_delivered else 'failed'})"
+        if self.was_delivered:
+            status_label = "sent"
+        elif self.user_id is None:
+            status_label = "neutral"
+        else:
+            status_label = "failed"
+        return f"{self.event_type} from {self.ip_address} ({status_label})"
 
 
 class CitizenPasswordResetToken(models.Model):
@@ -1505,7 +1509,13 @@ class PasswordResetSendLog(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.scope} reset from {self.ip_address} ({'sent' if self.was_delivered else 'failed'})"
+        if self.was_delivered:
+            status_label = "sent"
+        elif self.user_id is None:
+            status_label = "neutral"
+        else:
+            status_label = "failed"
+        return f"{self.scope} reset from {self.ip_address} ({status_label})"
 
 
 _LOG_SENSITIVE_KEY_TOKENS = (

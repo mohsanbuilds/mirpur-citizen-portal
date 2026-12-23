@@ -232,9 +232,9 @@
                     </svg>
                   </button>
                 </div>
-                <small class="field-helper">Minimum 8 characters</small>
+                <small class="field-helper">Minimum 8 characters including uppercase, lowercase, number, and special character (e.g. ! @ # $ % &amp; *)</small>
                 {% if form.password.errors %}
-                <small class="field-error-msg" style="display:block;">{{ form.password.errors.0 }}</small>
+                <small class="field-error-msg" style="display:block;">{% for err in form.password.errors %}{{ err }}{% if not forloop.last %} {% endif %}{% endfor %}</small>
                 {% else %}
                 <small class="field-error-msg" id="signupPasswordError"></small>
                 {% endif %}
@@ -293,6 +293,10 @@
             <p>
               Already Have An Account?
               <a href="{% url 'login' %}" class="auth-link">Sign In</a>
+              &middot;
+              <a href="{% url 'citizen_forgot_password' %}" class="auth-link">Recover Account</a>
+              &middot;
+              <a href="{% url 'verify_email_pending' %}" class="auth-link">Pending Verification</a>
             </p>
             <div>
               <a href="{% url 'home' %}" class="auth-home-link">

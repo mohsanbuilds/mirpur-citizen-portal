@@ -117,7 +117,11 @@ def get_remaining_cooldown_seconds(email: str, user=None) -> int:
     now = timezone.now()
     cutoff = now - timedelta(seconds=cooldown)
     latest = (
-        EmailVerificationSendLog.objects.filter(query, was_delivered=True, timestamp__gte=cutoff)
+        EmailVerificationSendLog.objects.filter(
+            query,
+            Q(was_delivered=True) | Q(user__isnull=True),
+            timestamp__gte=cutoff,
+        )
         .order_by("-timestamp")
         .first()
     )
@@ -154,9 +158,10 @@ def check_verification_send_limits(email: str, ip_address: str, user=None):
             )
 
     hour_cutoff = now - timedelta(hours=1)
+    throttled_request_q = Q(was_delivered=True) | Q(user__isnull=True)
     if email_or_user_q:
         recent_email_logs = EmailVerificationSendLog.objects.filter(
-            email_or_user_q, was_delivered=True, timestamp__gte=hour_cutoff
+            email_or_user_q, throttled_request_q, timestamp__gte=hour_cutoff
         ).order_by("timestamp")
         if recent_email_logs.count() >= hourly_email_limit:
             oldest = recent_email_logs.first()
@@ -172,7 +177,7 @@ def check_verification_send_limits(email: str, ip_address: str, user=None):
 
     if ip_address:
         recent_ip_logs = EmailVerificationSendLog.objects.filter(
-            ip_address=ip_address, was_delivered=True, timestamp__gte=hour_cutoff
+            throttled_request_q, ip_address=ip_address, timestamp__gte=hour_cutoff
         ).order_by("timestamp")
         if recent_ip_logs.count() >= hourly_ip_limit:
             oldest_ip = recent_ip_logs.first()
@@ -188,7 +193,7 @@ def check_verification_send_limits(email: str, ip_address: str, user=None):
 
         # Also guard against unlimited provider-error retries from a single IP
         failed_ip_count = EmailVerificationSendLog.objects.filter(
-            ip_address=ip_address, was_delivered=False, timestamp__gte=hour_cutoff
+            ip_address=ip_address, user__isnull=False, was_delivered=False, timestamp__gte=hour_cutoff
         ).count()
         if failed_ip_count >= max(hourly_ip_limit * 2, 30):
             return (
@@ -287,7 +292,7 @@ def issue_and_send_verification_email(
 
 
 def record_neutral_resend_attempt(email: str, ip_address: str) -> None:
-    """Record a public resend request without exposing whether the target account exists."""
+    """Record a non-enumerating resend attempt without falsely marking an unsent email as delivered."""
     cleaned_email = str(email or "").strip().lower()
     if cleaned_email and ip_address:
         EmailVerificationSendLog.objects.create(
@@ -295,5 +300,5 @@ def record_neutral_resend_attempt(email: str, ip_address: str) -> None:
             email=cleaned_email,
             ip_address=ip_address,
             event_type=EmailVerificationSendLog.EventType.RESEND,
-            was_delivered=True,
+            was_delivered=False,
         )

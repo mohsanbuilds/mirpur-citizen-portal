@@ -319,6 +319,21 @@ class EmailRecoveryAndAuthRegressionTests(TestCase):
             self.assertRedirects(resp, self.forgot_done_url)
         self.assertEqual(len(mail.outbox), 0)
 
+        # Neutral non-send attempts must NEVER record was_delivered=True
+        self.assertTrue(
+            PasswordResetSendLog.objects.filter(
+                scope=PasswordResetSendLog.Scope.CITIZEN,
+                user__isnull=True,
+                was_delivered=False,
+            ).exists()
+        )
+        self.assertFalse(
+            PasswordResetSendLog.objects.filter(
+                user__isnull=True,
+                was_delivered=True,
+            ).exists()
+        )
+
         # Legacy citizen without email_verification_required IS eligible
         legacy_resp = self.client.post(
             self.forgot_url,
@@ -730,8 +745,19 @@ class EmailRecoveryAndAuthRegressionTests(TestCase):
         token_row.refresh_from_db()
         self.assertIsNone(token_row.used_at)
 
-        # 2. Weak passwords rejected (numeric-only, too short, common, email similarity)
-        for weak_pw in ("12345678", "Ab!1", "password", "verified.citizen"):
+        # 2. Weak passwords rejected (numeric-only, too short, common, similarity, missing composition classes)
+        for weak_pw in (
+            "12345678",
+            "Ab!1",
+            "password",
+            "P@ssw0rd",
+            "verified.citizen",
+            "onlylower1!",
+            "ONLYUPPER1!",
+            "NoNumberHere!Aa",
+            "NoSpecial123Aa",
+            "8220177001001!Aa",
+        ):
             weak_resp = self.client.post(
                 reset_path,
                 {"new_password1": weak_pw, "new_password2": weak_pw},

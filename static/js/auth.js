@@ -250,8 +250,17 @@ document.addEventListener("DOMContentLoaded", function () {
       if (!pwVal) {
         setFieldError(passwordField, "Please create a password.");
         isValid = false;
-      } else if (pwVal.length < 8) {
-        setFieldError(passwordField, "Password must be at least 8 characters long.");
+      } else if (
+        pwVal.length < 8 ||
+        !/[A-Z]/.test(pwVal) ||
+        !/[a-z]/.test(pwVal) ||
+        !/[0-9]/.test(pwVal) ||
+        !/[^A-Za-z0-9\s]/.test(pwVal)
+      ) {
+        setFieldError(
+          passwordField,
+          "Password must be at least 8 characters and include uppercase, lowercase, number, and special character."
+        );
         isValid = false;
       }
 

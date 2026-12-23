@@ -12,7 +12,6 @@ from django.contrib import messages
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.views import PasswordResetView
 from django.contrib.sessions.models import Session
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -41,6 +40,7 @@ from .forms import (
     CitizenComplaintForm,
     CitizenForgotPasswordForm,
     CitizenLoginForm,
+    CitizenPasswordChangeForm,
     CitizenProfileForm,
     CitizenSetPasswordForm,
     CitizenSignupForm,
@@ -1341,37 +1341,54 @@ def register_view(request):
             request.session.pop(key, None)
 
         created_user = None
+        cnic_collision = False
+        email_collision = False
         try:
             with transaction.atomic():
-                collision = (
-                    User.objects.filter(Q(cnic=cnic) | Q(email__iexact=normalized_email))
-                    .exclude(email="")
-                    .exists()
-                    or User.objects.filter(cnic=cnic).exists()
-                )
-                if not collision:
+                cnic_collision = User.objects.filter(cnic=cnic).exists()
+                email_collision = User.objects.filter(email__iexact=normalized_email).exclude(email="").exists()
+                if not cnic_collision and not email_collision:
                     created_user = form.save()
         except IntegrityError:
             created_user = None
+            cnic_collision = User.objects.filter(cnic=cnic).exists()
+            email_collision = User.objects.filter(email__iexact=normalized_email).exclude(email="").exists()
 
-        request.session["pending_verification_email"] = normalized_email
-
-        if created_user is not None:
-            allowed, _retry_after, rate_msg = check_verification_send_limits(
-                normalized_email, client_ip, user=created_user
-            )
-            if allowed:
-                sent_ok, err_code = issue_and_send_verification_email(
-                    created_user,
-                    request=request,
-                    event_type=EmailVerificationSendLog.EventType.SIGNUP,
-                    target_email=normalized_email,
-                    ip_address=client_ip,
+        if created_user is None:
+            if cnic_collision:
+                form.add_error(
+                    "cnic",
+                    "This CNIC is already registered. Please sign in or recover your existing account.",
                 )
-                if not sent_ok:
-                    request.session["pending_verification_delivery_error"] = err_code or "delivery_failed"
-            else:
-                request.session["pending_verification_rate_msg"] = rate_msg
+            if email_collision:
+                form.add_error(
+                    "email",
+                    "This email address is already in use. Please sign in or use account recovery.",
+                )
+            if not cnic_collision and not email_collision:
+                form.add_error(
+                    None,
+                    "This registration conflicts with an existing account. Please sign in or recover your existing account.",
+                )
+            return render(request, "register.html", {"form": form})
+
+        request.session["pending_verification_email"] = created_user.email
+
+        allowed, _retry_after, rate_msg = check_verification_send_limits(
+            created_user.email, client_ip, user=created_user
+        )
+        if allowed:
+            sent_ok, err_code = issue_and_send_verification_email(
+                created_user,
+                request=request,
+                event_type=EmailVerificationSendLog.EventType.SIGNUP,
+                target_email=created_user.email,
+                ip_address=client_ip,
+            )
+            if not sent_ok:
+                request.session["pending_verification_delivery_error"] = err_code or "delivery_failed"
+        else:
+            request.session["pending_verification_rate_msg"] = rate_msg
 
         return redirect("verify_email_pending")
 
@@ -1499,7 +1516,17 @@ def verify_email_resend_view(request):
         return _render_verify_email_pending(request, resend_form=resend_form)
 
     request.session["pending_verification_email"] = target_email
-    candidate = User.objects.filter(email__iexact=target_email, role=User.Role.CITIZEN).first()
+    candidate = (
+        User.objects.filter(
+            email__iexact=target_email,
+            role=User.Role.CITIZEN,
+            is_active=True,
+            email_verification_required=True,
+            is_email_verified=False,
+        )
+        .order_by("-created_at")
+        .first()
+    )
     limit_user = candidate if (candidate and candidate.needs_email_verification) else None
 
     allowed, _retry_after, rate_msg = check_verification_send_limits(
@@ -1632,7 +1659,7 @@ def verify_email_correct_view(request):
 
     request.session["pending_verification_email"] = new_email
     sent_ok, err_code = issue_and_send_verification_email(
-        pending_user,
+        locked_user,
         request=request,
         event_type=EmailVerificationSendLog.EventType.CORRECT_EMAIL,
         target_email=new_email,
@@ -1816,11 +1843,15 @@ def citizen_forgot_password_view(request):
         if not allowed:
             rate_limit_message = rate_msg
         else:
-            candidate = User.objects.filter(
+            candidates = User.objects.filter(
                 email__iexact=target_email,
                 role=User.Role.CITIZEN,
-            ).first()
-            if is_eligible_for_citizen_password_reset(candidate):
+            ).order_by("-is_email_verified", "-id")
+            candidate = next(
+                (u for u in candidates if is_eligible_for_citizen_password_reset(u)),
+                None,
+            )
+            if candidate is not None:
                 issue_and_send_citizen_password_reset_email(
                     candidate,
                     request=request,
@@ -1832,7 +1863,7 @@ def citizen_forgot_password_view(request):
                     client_ip,
                     user=None,
                     scope=PasswordResetSendLog.Scope.CITIZEN,
-                    was_delivered=True,
+                    was_delivered=False,
                 )
             return redirect("citizen_forgot_password_done")
 
@@ -1997,7 +2028,7 @@ def super_admin_forgot_password_view(request):
                     client_ip,
                     user=None,
                     scope=PasswordResetSendLog.Scope.STAFF,
-                    was_delivered=True,
+                    was_delivered=False,
                 )
             return redirect("super_admin_forgot_password_done")
 
@@ -2865,11 +2896,11 @@ def citizen_profile(request):
 def citizen_change_password(request):
     """Separate password change view for citizens.
 
-    - Uses Django's PasswordChangeForm with official password validators.
+    - Uses CitizenPasswordChangeForm with unified citizen composition, similarity, and common validators.
     - Safely preserves current session while invalidating other existing sessions.
     - Never displays or logs passwords.
     """
-    form = PasswordChangeForm(user=request.user, data=request.POST or None)
+    form = CitizenPasswordChangeForm(user=request.user, data=request.POST or None)
 
     if request.method == "POST":
         if form.is_valid():

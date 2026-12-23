@@ -261,7 +261,7 @@ class OverseasComplaintPortalTests(TestCase):
         self.assertEqual(details.country, "United Kingdom")
         self.assertEqual(details.city, "Birmingham")
         self.assertEqual(details.international_phone, "+447700900123")
-        self.assertEqual(details.contact_email, "Tariq.Diaspora@example.com")
+        self.assertEqual(details.contact_email, "tariq.diaspora@example.com")
         self.assertTrue(details.has_alternative_phone)
         self.assertTrue(details.has_alternative_email)
         self.assertFalse(details.is_contact_email_verified)
@@ -588,7 +588,7 @@ class OverseasComplaintPortalTests(TestCase):
         self.assertIn("United Kingdom", detail_html)
         self.assertIn("Birmingham", detail_html)
         self.assertIn("+447700900123", detail_html)
-        self.assertIn("Tariq.Diaspora@example.com", detail_html)
+        self.assertIn("tariq.diaspora@example.com", detail_html)
         self.assertIn("Unverified", detail_html)
 
         # Assign via standard DC -> AC -> Tehsildar workflow and verify officer detail pages
@@ -741,7 +741,7 @@ class OverseasComplaintPortalTests(TestCase):
         alt_complaint = Complaint.objects.get(subject="Alternative contact unverified check")
         alt_details = alt_complaint.overseas_details
         self.assertEqual(alt_details.international_phone, "+14165550199")
-        self.assertEqual(alt_details.contact_email, "Canada.Alt@example.org")
+        self.assertEqual(alt_details.contact_email, "canada.alt@example.org")
         self.assertTrue(alt_details.has_alternative_phone)
         self.assertTrue(alt_details.has_alternative_email)
         self.assertFalse(alt_details.is_contact_email_verified)

@@ -3,8 +3,8 @@ import secrets
 from django import forms
 from django.conf import settings
 from django.contrib.auth import authenticate
-from django.contrib.auth.forms import PasswordResetForm, SetPasswordForm
-from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.forms import PasswordChangeForm, PasswordResetForm, SetPasswordForm
+from django.contrib.auth.password_validation import UserAttributeSimilarityValidator, validate_password
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.template import loader
@@ -73,6 +73,86 @@ def validate_password_not_cnic(password: str, cnic: str) -> None:
             "Password must never be set to the account holder's CNIC number.",
             code="password_is_cnic",
         )
+
+
+def validate_citizen_password_policy(
+    password: str,
+    user=None,
+    *,
+    include_django_validators: bool = True,
+) -> None:
+    """Enforce citizen 8-char composition policy alongside Django similarity and common validators."""
+    raw_pw = "" if password is None else str(password)
+    errors: list[ValidationError] = []
+    seen_messages: set[str] = set()
+
+    def _add_error(err: ValidationError) -> None:
+        msg = " ".join(str(m) for m in getattr(err, "messages", [err.message]))
+        if msg not in seen_messages:
+            seen_messages.add(msg)
+            errors.append(err)
+
+    if include_django_validators:
+        try:
+            validate_password(raw_pw, user=user)
+        except ValidationError as exc:
+            for err in exc.error_list:
+                _add_error(err)
+
+    if user is not None:
+        similarity_validator = UserAttributeSimilarityValidator(
+            user_attributes=("cnic", "full_name", "phone", "email")
+        )
+        try:
+            similarity_validator.validate(raw_pw, user=user)
+        except ValidationError as exc:
+            for err in exc.error_list:
+                _add_error(err)
+
+    has_upper = any(ch.isupper() for ch in raw_pw)
+    has_lower = any(ch.islower() for ch in raw_pw)
+    has_digit = any(ch.isdigit() for ch in raw_pw)
+    has_special = any((not ch.isalnum()) and (not ch.isspace()) for ch in raw_pw)
+
+    if not (has_upper and has_lower and has_digit and has_special):
+        missing = []
+        if not has_upper:
+            missing.append("one uppercase letter")
+        if not has_lower:
+            missing.append("one lowercase letter")
+        if not has_digit:
+            missing.append("one number")
+        if not has_special:
+            missing.append("one special character (e.g. ! @ # $ % & *)")
+        _add_error(
+            ValidationError(
+                "Password must contain at least " + ", ".join(missing) + ".",
+                code="password_missing_complexity",
+            )
+        )
+
+    if errors:
+        raise ValidationError(errors)
+
+
+class _CitizenPasswordPolicyFormMixin:
+    """Shared validation mixin enforcing the citizen password policy on SetPasswordForm subclasses."""
+
+    @sensitive_variables("password1", "password2")
+    def clean_new_password2(self):
+        password1 = self.cleaned_data.get("new_password1")
+        password2 = self.cleaned_data.get("new_password2")
+        if password1 and password2 and password1 != password2:
+            raise ValidationError(
+                self.error_messages["password_mismatch"],
+                code="password_mismatch",
+            )
+        validate_citizen_password_policy(
+            password2,
+            user=self.user,
+            include_django_validators=True,
+        )
+        return password2
 from .storage import (
     assert_distinct_nicop_checksums,
     validate_and_sanitize_nicop_image,
@@ -131,6 +211,7 @@ class CitizenSignupForm(forms.Form):
     password = forms.CharField(
         min_length=8,
         required=True,
+        strip=False,
         label="Password",
         widget=forms.PasswordInput(
             attrs={
@@ -143,6 +224,7 @@ class CitizenSignupForm(forms.Form):
     confirm_password = forms.CharField(
         min_length=8,
         required=True,
+        strip=False,
         label="Confirm Password",
         widget=forms.PasswordInput(
             attrs={
@@ -165,9 +247,15 @@ class CitizenSignupForm(forms.Form):
     )
 
     def clean_cnic(self):
-        """Validate 13-digit CNIC format without exposing whether an account already exists."""
+        """Normalize 13-digit CNIC and reject duplicate registration cleanly."""
         raw = self.cleaned_data.get("cnic", "")
-        return normalize_cnic(raw)
+        cleaned = normalize_cnic(raw)
+        if User.objects.filter(cnic=cleaned).exists():
+            raise ValidationError(
+                "This CNIC is already registered. Please sign in or recover your existing account.",
+                code="cnic_already_registered",
+            )
+        return cleaned
 
     def clean_phone(self):
         raw = self.cleaned_data.get("phone", "")
@@ -175,7 +263,13 @@ class CitizenSignupForm(forms.Form):
 
     def clean_email(self):
         raw = self.cleaned_data.get("email", "")
-        return normalize_email_address(raw)
+        normalized = normalize_email_address(raw)
+        if User.objects.filter(email__iexact=normalized).exclude(email="").exists():
+            raise ValidationError(
+                "This email address is already in use. Please sign in or use account recovery.",
+                code="email_already_in_use",
+            )
+        return normalized
 
     def clean_profile_picture(self):
         pic = self.cleaned_data.get("profile_picture")
@@ -189,6 +283,20 @@ class CitizenSignupForm(forms.Form):
         cleaned_data = super().clean()
         pw = cleaned_data.get("password")
         cpw = cleaned_data.get("confirm_password")
+        if pw:
+            raw_cnic = cleaned_data.get("cnic") or re.sub(r"[^0-9]", "", str(self.data.get("cnic", "") or ""))
+            raw_email = cleaned_data.get("email") or str(self.data.get("email", "") or "").strip().lower()
+            candidate_user = User(
+                full_name=cleaned_data.get("full_name") or str(self.data.get("full_name", "") or "").strip(),
+                cnic=raw_cnic[:13],
+                phone=cleaned_data.get("phone") or str(self.data.get("phone", "") or "").strip(),
+                email=raw_email,
+                role=User.Role.CITIZEN,
+            )
+            try:
+                validate_citizen_password_policy(pw, user=candidate_user, include_django_validators=True)
+            except ValidationError as exc:
+                self.add_error("password", exc)
         if pw and cpw and pw != cpw:
             self.add_error("confirm_password", "Passwords do not match.")
         return cleaned_data
@@ -305,8 +413,8 @@ class CitizenForgotPasswordForm(forms.Form):
         return normalize_email_address(self.cleaned_data.get("email", ""))
 
 
-class DistinctSetPasswordForm(SetPasswordForm):
-    """Shared password-reset confirmation form rejecting reuse of the user's current password."""
+class _DistinctNewPasswordMixin:
+    """Reject reuse of the user's current password on SetPasswordForm and PasswordChangeForm subclasses."""
 
     SAME_PASSWORD_ERROR = "Your new password must be different from your current password."
 
@@ -316,7 +424,8 @@ class DistinctSetPasswordForm(SetPasswordForm):
         raw_pw2 = self.cleaned_data.get("new_password2")
         cleaned_data = super().clean()
         if (
-            raw_pw1
+            not ("old_password" in self.fields and self.has_error("old_password"))
+            and raw_pw1
             and raw_pw2
             and raw_pw1 == raw_pw2
             and self.user is not None
@@ -329,8 +438,12 @@ class DistinctSetPasswordForm(SetPasswordForm):
         return cleaned_data
 
 
-class CitizenSetPasswordForm(DistinctSetPasswordForm):
-    """Citizen password reset confirmation form enforcing Django password validators and distinct password."""
+class DistinctSetPasswordForm(_DistinctNewPasswordMixin, SetPasswordForm):
+    """Shared password-reset confirmation form rejecting reuse of the user's current password."""
+
+
+class CitizenSetPasswordForm(_CitizenPasswordPolicyFormMixin, DistinctSetPasswordForm):
+    """Citizen password reset confirmation form enforcing complexity policy, validators, and distinct password."""
 
     def __init__(self, user, *args, **kwargs):
         super().__init__(user, *args, **kwargs)
@@ -348,6 +461,10 @@ class CitizenSetPasswordForm(DistinctSetPasswordForm):
                 "autocomplete": "new-password",
             }
         )
+
+
+class CitizenPasswordChangeForm(_CitizenPasswordPolicyFormMixin, _DistinctNewPasswordMixin, PasswordChangeForm):
+    """Citizen password change form enforcing the unified Phase 1 policy and distinct current password."""
 
 
 class PortalStaffSetPasswordForm(DistinctSetPasswordForm):
@@ -1732,15 +1849,13 @@ class CitizenProfileForm(forms.Form):
             old_norm = (self.user.email or "").strip().lower() if self.user else ""
             if normalized.lower() != old_norm and self.user:
                 conflict = (
-                    User.objects.filter(
-                        Q(email_verification_required=True) | Q(is_email_verified=True),
-                        email__iexact=normalized,
-                    )
+                    User.objects.filter(email__iexact=normalized)
+                    .exclude(email="")
                     .exclude(pk=self.user.pk)
                     .exists()
                 )
                 if conflict:
-                    raise ValidationError("This email address is already in use by another account.")
+                    raise ValidationError("This email address is already in use. Please sign in or use account recovery.")
             return normalized
         return ""
 
