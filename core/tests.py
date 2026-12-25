@@ -261,64 +261,114 @@ class CitizenProfileAndSecurityTests(TestCase):
         self.citizen.refresh_from_db()
         self.assertEqual(self.citizen.phone, "03001111111")
 
-    def test_profile_update_phone_and_email_with_correct_password_succeeds(self):
-        """Updating phone number and email with correct password succeeds."""
+    def test_profile_update_phone_with_correct_password_succeeds(self):
+        """Updating phone number with correct password succeeds without requiring email input."""
         self.client.force_login(self.citizen)
         response = self.client.post(
             "/profile/",
             {
                 "full_name": "Original Name",
                 "phone": "03009998877",
-                "email": "updated@example.com",
                 "current_password": "StrongPassword123!",
             },
         )
         self.assertRedirects(response, "/profile/")
         self.citizen.refresh_from_db()
         self.assertEqual(self.citizen.phone, "03009998877")
-        self.assertEqual(self.citizen.email, "updated@example.com")
+        self.assertEqual(self.citizen.email, "original@example.com")
 
-    def test_profile_email_is_optional_and_can_be_cleared(self):
-        """Email is optional and can be cleared with current password."""
-        self.client.force_login(self.citizen)
-        # Updating email to one already used by another citizen or staff account is rejected case-insensitively
-        staff_collision = UserModel.objects.create_user(
-            cnic="8220199990001",
-            full_name="Portal Officer",
-            phone="03009990001",
-            email="staff.unique@example.com",
-            password="StrongPassword123!",
-            role=User.Role.DC,
-            is_staff=True,
+    def test_profile_email_is_readonly_and_forged_post_cannot_modify_it(self):
+        """Registered email is read-only on profile, preserves verification state, and sends no verification mail."""
+        verified_at = timezone.now() - timedelta(days=5)
+        self.citizen.is_email_verified = True
+        self.citizen.email_verified_at = verified_at
+        self.citizen.email_verification_required = True
+        self.citizen.save(
+            update_fields=["is_email_verified", "email_verified_at", "email_verification_required"]
         )
-        for colliding_addr in ("OTHER@EXAMPLE.COM", "STAFF.UNIQUE@EXAMPLE.COM"):
-            dup_resp = self.client.post(
-                "/profile/",
-                {
-                    "full_name": "Original Name",
-                    "phone": "03001111111",
-                    "email": colliding_addr,
-                    "current_password": "StrongPassword123!",
-                },
-            )
-            self.assertEqual(dup_resp.status_code, 200)
-            self.assertContains(dup_resp, "This email address is already in use")
-            self.citizen.refresh_from_db()
-            self.assertEqual(self.citizen.email, "original@example.com")
-        _ = staff_collision
 
-        response = self.client.post(
+        self.client.force_login(self.citizen)
+        page_resp = self.client.get("/profile/")
+        self.assertEqual(page_resp.status_code, 200)
+        self.assertContains(page_resp, "Registered Email Address")
+        self.assertContains(page_resp, "original@example.com")
+        self.assertContains(page_resp, 'id="id_registered_email"')
+        self.assertNotContains(page_resp, 'name="email"')
+        self.assertNotContains(page_resp, "(Optional)")
+
+        # Forged POST attempting to alter email and verification flags while updating name/phone must ignore email/flags
+        mail.outbox.clear()
+        forged_resp = self.client.post(
             "/profile/",
             {
-                "full_name": "Original Name",
-                "phone": "03001111111",
-                "email": "",  # Cleared email
+                "full_name": "Verified Updated Name",
+                "phone": "03009998877",
+                "email": "hijacked@example.com",
+                "is_email_verified": "false",
+                "email_verification_required": "false",
                 "current_password": "StrongPassword123!",
             },
         )
-        self.assertRedirects(response, "/profile/")
+        self.assertRedirects(forged_resp, "/profile/")
         self.citizen.refresh_from_db()
-        self.assertEqual(self.citizen.email, "")
+        self.assertEqual(self.citizen.full_name, "Verified Updated Name")
+        self.assertEqual(self.citizen.phone, "03009998877")
+        self.assertEqual(self.citizen.email, "original@example.com")
+        self.assertTrue(self.citizen.is_email_verified)
+        self.assertEqual(self.citizen.email_verified_at, verified_at)
+        self.assertTrue(self.citizen.email_verification_required)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(EmailVerificationToken.objects.filter(user=self.citizen).count(), 0)
+
+        # Updating only full_name without password or email preserves email verification and sends no emails
+        name_only_resp = self.client.post(
+            "/profile/",
+            {
+                "full_name": "Name Without Password",
+                "phone": "03009998877",
+            },
+        )
+        self.assertRedirects(name_only_resp, "/profile/")
+        self.citizen.refresh_from_db()
+        self.assertEqual(self.citizen.full_name, "Name Without Password")
+        self.assertTrue(self.citizen.is_email_verified)
+        self.assertEqual(self.citizen.email_verified_at, verified_at)
+        self.assertEqual(len(mail.outbox), 0)
+
+        # Legacy citizen with empty email keeps CNIC access and can update name/phone without entering an email
+        legacy_no_email = UserModel.objects.create_user(
+            cnic="8220111119999",
+            full_name="Legacy Citizen No Email",
+            phone="03001119999",
+            email="",
+            password="StrongPassword123!",
+            role=User.Role.CITIZEN,
+            email_verification_required=False,
+            is_email_verified=False,
+        )
+        legacy_client = Client()
+        legacy_login = legacy_client.post(
+            "/login/",
+            {"identifier": legacy_no_email.cnic, "password": "StrongPassword123!"},
+        )
+        self.assertRedirects(legacy_login, "/dashboard/citizen/")
+
+        legacy_update = legacy_client.post(
+            "/profile/",
+            {
+                "full_name": "Legacy Updated Name",
+                "phone": "03001118888",
+                "email": "should.not.apply@example.com",
+                "current_password": "StrongPassword123!",
+            },
+        )
+        self.assertRedirects(legacy_update, "/profile/")
+        legacy_no_email.refresh_from_db()
+        self.assertEqual(legacy_no_email.full_name, "Legacy Updated Name")
+        self.assertEqual(legacy_no_email.phone, "03001118888")
+        self.assertEqual(legacy_no_email.email, "")
+        self.assertFalse(legacy_no_email.is_email_verified)
+        self.assertEqual(len(mail.outbox), 0)
 
     def test_forged_profile_fields_are_strictly_rejected(self):
         """Forged parameters (CNIC, role, is_staff, is_superuser, id) are ignored."""
@@ -10024,3 +10074,531 @@ class CitizenSignupEmailVerificationTests(TestCase):
         self.assertEqual(created.email, "tariq.policy@example.com")
         self.assertTrue(created.check_password(long_pass))
         self.assertFalse(created.is_email_verified)
+
+
+class CitizenPhase11RegistrationAndDualLoginTests(TestCase):
+    """Comprehensive Phase 1.1 tests for mandatory registration email and CNIC-or-email citizen login."""
+
+    def setUp(self):
+        mail.outbox.clear()
+        self.signup_url = reverse("register")
+        self.login_url = reverse("login")
+        self.staff_login_url = reverse("staff_login")
+        self.pending_url = reverse("verify_email_pending")
+        self.password = "Phase11Strong!2026"
+
+    @staticmethod
+    def _extract_verify_path(email_msg):
+        import re as _re
+
+        match = _re.search(r"https?://[^\s\"'<>]+(/verify-email/[^\s\"'<>]+)", email_msg.body)
+        return match.group(1) if match else ""
+
+    def test_registration_email_validation_normalization_cross_role_duplicates_and_verification(self):
+        signup_page = self.client.get(self.signup_url)
+        self.assertEqual(signup_page.status_code, 200)
+        self.assertContains(signup_page, 'id="signupEmail"')
+        self.assertContains(signup_page, "required")
+        self.assertNotContains(signup_page, "Email Address <span")
+
+        # Missing, empty, whitespace-only, and invalid email formats must be rejected cleanly
+        invalid_emails = ["", "   ", "not-an-email", "user@", "@example.com", "bad email@example.com"]
+        for idx, bad_email in enumerate(invalid_emails, start=1):
+            payload = {
+                "full_name": "Invalid Email Citizen",
+                "cnic": f"822017710000{idx}",
+                "phone": f"0300771000{idx}",
+                "password": self.password,
+                "confirm_password": self.password,
+            }
+            if bad_email != "":
+                payload["email"] = bad_email
+            resp = self.client.post(self.signup_url, payload)
+            self.assertEqual(resp.status_code, 200, f"Expected rejection for email={bad_email!r}")
+            self.assertFalse(User.objects.filter(cnic=f"822017710000{idx}").exists())
+
+        # Omitted email key also rejected
+        resp_omitted = self.client.post(
+            self.signup_url,
+            {
+                "full_name": "Missing Email Key",
+                "cnic": "8220177100009",
+                "phone": "03007710009",
+                "password": self.password,
+                "confirm_password": self.password,
+            },
+        )
+        self.assertEqual(resp_omitted.status_code, 200)
+        self.assertFalse(User.objects.filter(cnic="8220177100009").exists())
+
+        # Uppercase & surrounding whitespace email normalized to lowercase; creates pending verification flow
+        ok_resp = self.client.post(
+            self.signup_url,
+            {
+                "full_name": "Phase11 Citizen",
+                "cnic": "8220177100010",
+                "phone": "03007710010",
+                "email": "   NEW.Citizen+One@EXAMPLE.COM   ",
+                "password": self.password,
+                "confirm_password": self.password,
+            },
+        )
+        self.assertRedirects(ok_resp, self.pending_url)
+        created = User.objects.get(cnic="8220177100010")
+        self.assertEqual(created.email, "new.citizen+one@example.com")
+        self.assertTrue(created.needs_email_verification)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["new.citizen+one@example.com"])
+
+        # Duplicate & case-insensitive email against citizen and staff roles rejected
+        User.objects.create_user(
+            cnic="8220177900001",
+            full_name="DC Role Owner",
+            phone="03007790001",
+            email="dc.unique@example.com",
+            password=self.password,
+            role=User.Role.DC,
+            is_staff=True,
+        )
+        User.objects.create_user(
+            cnic="8220177900002",
+            full_name="Super Admin Owner",
+            phone="03007790002",
+            email="sa.unique@example.com",
+            password=self.password,
+            role=User.Role.SUPER_ADMIN,
+            is_staff=True,
+            is_superuser=True,
+        )
+        for idx, dup_email in enumerate(
+            [
+                "new.citizen+one@example.com",
+                "  NEW.CITIZEN+ONE@Example.Com  ",
+                "DC.UNIQUE@EXAMPLE.COM",
+                "sa.unique@example.com",
+            ],
+            start=1,
+        ):
+            dup_resp = self.client.post(
+                self.signup_url,
+                {
+                    "full_name": "Dup Email Probe",
+                    "cnic": f"822017710002{idx}",
+                    "phone": f"0300771002{idx}",
+                    "email": dup_email,
+                    "password": self.password,
+                    "confirm_password": self.password,
+                },
+            )
+            self.assertEqual(dup_resp.status_code, 200)
+            self.assertContains(dup_resp, "This email address is already in use.")
+            self.assertFalse(User.objects.filter(cnic=f"822017710002{idx}").exists())
+
+        # Complete verification and verify subsequent login works via both CNIC and email
+        verify_path = self._extract_verify_path(mail.outbox[0])
+        self.assertTrue(verify_path)
+        self.client.post(verify_path)
+        created.refresh_from_db()
+        self.assertTrue(created.is_email_verified)
+
+        email_login = self.client.post(
+            self.login_url,
+            {"identifier": "  new.citizen+one@EXAMPLE.com ", "password": self.password},
+        )
+        self.assertRedirects(email_login, "/dashboard/citizen/")
+
+    def test_cnic_login_and_legacy_emailless_compatibility(self):
+        login_page = self.client.get(self.login_url)
+        self.assertEqual(login_page.status_code, 200)
+        self.assertContains(login_page, "CNIC or Email Address")
+        self.assertContains(login_page, 'name="identifier"')
+
+        verified = User.objects.create_user(
+            cnic="8220177200001",
+            full_name="CNIC Verified User",
+            phone="03007720001",
+            email="cnic.verified@example.com",
+            password=self.password,
+            role=User.Role.CITIZEN,
+            is_active=True,
+            email_verification_required=True,
+            is_email_verified=True,
+        )
+        pending = User.objects.create_user(
+            cnic="8220177200002",
+            full_name="CNIC Pending User",
+            phone="03007720002",
+            email="cnic.pending@example.com",
+            password=self.password,
+            role=User.Role.CITIZEN,
+            is_active=True,
+            email_verification_required=True,
+            is_email_verified=False,
+        )
+        legacy_no_email = User.objects.create_user(
+            cnic="8220177200003",
+            full_name="Legacy Without Email",
+            phone="03007720003",
+            email="",
+            password="oldlegacyvalue",
+            role=User.Role.CITIZEN,
+            is_active=True,
+            email_verification_required=False,
+            is_email_verified=False,
+        )
+
+        # Valid CNIC (hyphenated) via `identifier` and raw via backward-compatible `cnic`
+        for field_key, val in [("identifier", "82201-7720000-1"), ("cnic", verified.cnic)]:
+            c = Client()
+            resp = c.post(self.login_url, {field_key: val, "password": self.password})
+            self.assertRedirects(resp, "/dashboard/citizen/")
+
+        # Incorrect password rejected
+        bad_pw = self.client.post(self.login_url, {"identifier": verified.cnic, "password": "WrongPassword!1"})
+        self.assertEqual(bad_pw.status_code, 200)
+        self.assertContains(bad_pw, "Invalid CNIC or password")
+        self.assertFalse(self.client.get("/api/session-status/").json()["authenticated"])
+
+        # Invalid CNIC format and unknown 13-digit CNIC rejected cleanly
+        for bad_cnic in ("12345", "not-valid-cnic", "8220199998888"):
+            resp_bad = self.client.post(self.login_url, {"identifier": bad_cnic, "password": self.password})
+            self.assertEqual(resp_bad.status_code, 200)
+            self.assertFalse(self.client.get("/api/session-status/").json()["authenticated"])
+
+        # Unverified pending account blocked on CNIC login
+        pend_resp = self.client.post(self.login_url, {"identifier": pending.cnic, "password": self.password})
+        self.assertEqual(pend_resp.status_code, 200)
+        self.assertContains(pend_resp, "Please verify your email before signing in.")
+        self.assertFalse(self.client.get("/api/session-status/").json()["authenticated"])
+
+        # Existing legacy citizen without email continues logging in via CNIC
+        leg_client = Client()
+        leg_resp = leg_client.post(self.login_url, {"identifier": legacy_no_email.cnic, "password": "oldlegacyvalue"})
+        self.assertRedirects(leg_resp, "/dashboard/citizen/")
+        legacy_no_email.refresh_from_db()
+        self.assertFalse(legacy_no_email.is_email_verified)
+
+    def test_email_login_security_normalization_and_duplicate_fail_closed(self):
+        verified = User.objects.create_user(
+            cnic="8220177300001",
+            full_name="Email Login Citizen",
+            phone="03007730001",
+            email="verified.citizen@example.com",
+            password=self.password,
+            role=User.Role.CITIZEN,
+            is_active=True,
+            email_verification_required=True,
+            is_email_verified=True,
+        )
+        pending = User.objects.create_user(
+            cnic="8220177300002",
+            full_name="Pending Unverified Email Citizen",
+            phone="03007730002",
+            email="pending.only@example.com",
+            password=self.password,
+            role=User.Role.CITIZEN,
+            is_active=True,
+            email_verification_required=True,
+            is_email_verified=False,
+        )
+        legacy_unverified_email = User.objects.create_user(
+            cnic="8220177300003",
+            full_name="Legacy Unverified Email Citizen",
+            phone="03007730003",
+            email="legacy.unverified@example.com",
+            password=self.password,
+            role=User.Role.CITIZEN,
+            is_active=True,
+            email_verification_required=False,
+            is_email_verified=False,
+        )
+        inactive = User.objects.create_user(
+            cnic="8220177300004",
+            full_name="Inactive Verified Citizen",
+            phone="03007730004",
+            email="inactive.verified@example.com",
+            password=self.password,
+            role=User.Role.CITIZEN,
+            is_active=False,
+            email_verification_required=True,
+            is_email_verified=True,
+        )
+        archived = User.objects.create_user(
+            cnic="8220177300005",
+            full_name="Archived Citizen Record",
+            phone="03007730005",
+            email="archived.citizen@example.com",
+            password=self.password,
+            role=User.Role.CITIZEN,
+            is_active=True,
+            is_archived=True,
+            email_verification_required=True,
+            is_email_verified=True,
+        )
+        # Legacy duplicate citizen accounts (one verified, one unverified — exact failure-mode edge case)
+        dup_cit_1 = User.objects.create_user(
+            cnic="8220177300006",
+            full_name="Dup Citizen One",
+            phone="03007730006",
+            email="dup.citizen@example.com",
+            password=self.password,
+            role=User.Role.CITIZEN,
+            is_active=True,
+            email_verification_required=False,
+            is_email_verified=False,
+        )
+        dup_cit_2 = User.objects.create_user(
+            cnic="8220177300007",
+            full_name="Dup Citizen Two",
+            phone="03007730007",
+            email="dup.citizen@example.com",
+            password=self.password,
+            role=User.Role.CITIZEN,
+            is_active=True,
+            email_verification_required=False,
+            is_email_verified=True,
+        )
+        # Cross-role duplicate (verified citizen + AC staff officer sharing same email)
+        cross_citizen = User.objects.create_user(
+            cnic="8220177300008",
+            full_name="Cross Role Citizen",
+            phone="03007730008",
+            email="shared.role@example.com",
+            password=self.password,
+            role=User.Role.CITIZEN,
+            is_active=True,
+            email_verification_required=True,
+            is_email_verified=True,
+        )
+        User.objects.create_user(
+            cnic="8220177900008",
+            full_name="Cross Role AC Officer",
+            phone="03007790008",
+            email="shared.role@example.com",
+            password=self.password,
+            role=User.Role.AC,
+            tehsil="Mirpur",
+            is_active=True,
+            is_staff=True,
+            is_email_verified=False,
+        )
+        staff_only = User.objects.create_user(
+            cnic="8220177900009",
+            full_name="Dedicated Staff Officer",
+            phone="03007790009",
+            email="officer.only@example.com",
+            password=self.password,
+            role=User.Role.DC,
+            is_active=True,
+            is_staff=True,
+            is_email_verified=True,
+        )
+
+        # 1-3. Valid verified citizen email, uppercase, and leading/trailing spaces
+        for email_variant in (
+            "verified.citizen@example.com",
+            "VERIFIED.CITIZEN@EXAMPLE.COM",
+            "  Verified.Citizen@Example.Com  ",
+        ):
+            c = Client()
+            resp = c.post(self.login_url, {"identifier": email_variant, "password": self.password})
+            self.assertRedirects(resp, "/dashboard/citizen/")
+            self.assertEqual(int(c.session["_auth_user_id"]), verified.id)
+
+        # Valid safe next redirect works with email login; external next rejected
+        next_client = Client()
+        next_resp = next_client.post(
+            self.login_url,
+            {"identifier": verified.email, "password": self.password, "next": "/profile/"},
+        )
+        self.assertRedirects(next_resp, "/profile/")
+
+        # 4-12. All disallowed email-login attempts must fail closed with ONE uniform generic error (no enumeration)
+        disallowed_cases = [
+            ("wrong_password", verified.email, "WrongPassword!999"),
+            ("unknown_email", "nobody.known@example.com", self.password),
+            ("pending_unverified", pending.email, self.password),
+            ("legacy_unverified_email", legacy_unverified_email.email, self.password),
+            ("inactive_account", inactive.email, self.password),
+            ("archived_account", archived.email, self.password),
+            ("duplicate_legacy_citizens", "DUP.CITIZEN@example.com", self.password),
+            ("cross_role_duplicate", "shared.role@example.com", self.password),
+            ("staff_account_email", staff_only.email, self.password),
+        ]
+        generic_err = (
+            "Invalid email or password. If your email is unverified or shared across accounts, "
+            "verify your email or sign in using your CNIC."
+        )
+        for case_name, target_email, pw in disallowed_cases:
+            c = Client()
+            resp = c.post(self.login_url, {"identifier": target_email, "password": pw})
+            self.assertEqual(resp.status_code, 200, f"Case {case_name} should reject cleanly")
+            self.assertContains(resp, generic_err, msg_prefix=f"Case {case_name}")
+            self.assertNotIn("_auth_user_id", c.session, f"Case {case_name} must not authenticate")
+            self.assertFalse(c.get("/api/session-status/").json()["authenticated"])
+
+        # Legacy duplicate/unverified/cross-role citizens continue authenticating via their individual CNICs
+        for cnic_user in (legacy_unverified_email, dup_cit_1, dup_cit_2, cross_citizen):
+            cnic_client = Client()
+            cnic_resp = cnic_client.post(
+                self.login_url,
+                {"identifier": cnic_user.cnic, "password": self.password},
+            )
+            self.assertRedirects(cnic_resp, "/dashboard/citizen/")
+            self.assertEqual(int(cnic_client.session["_auth_user_id"]), cnic_user.id)
+
+        # Staff portal authentication remains isolated and functional via /staff/login/
+        staff_client = Client()
+        staff_resp = staff_client.post(
+            self.staff_login_url,
+            {"identifier": staff_only.email, "password": self.password},
+        )
+        self.assertRedirects(staff_resp, reverse("staff_dashboard"), fetch_redirect_response=False)
+
+    def test_citizen_login_rate_limiting_cnic_email_expiry_privacy_and_staff_isolation(self):
+        citizen = User.objects.create_user(
+            cnic="8220177400001",
+            full_name="Rate Limited Citizen",
+            phone="03007740001",
+            email="ratelimit.citizen@example.com",
+            password=self.password,
+            role=User.Role.CITIZEN,
+            is_active=True,
+            email_verification_required=True,
+            is_email_verified=True,
+        )
+        staff_user = User.objects.create_user(
+            cnic="8220177900010",
+            full_name="Isolated Staff User",
+            phone="03007790010",
+            email="isolated.staff@example.com",
+            password=self.password,
+            role=User.Role.DC,
+            is_active=True,
+            is_staff=True,
+        )
+
+        # 1. Normal successful login works for both CNIC and email
+        c_ok = Client()
+        self.assertRedirects(
+            c_ok.post(
+                self.login_url,
+                {"identifier": citizen.cnic, "password": self.password},
+                REMOTE_ADDR="198.51.100.10",
+            ),
+            "/dashboard/citizen/",
+        )
+        c_ok2 = Client()
+        self.assertRedirects(
+            c_ok2.post(
+                self.login_url,
+                {"identifier": citizen.email, "password": self.password},
+                REMOTE_ADDR="198.51.100.11",
+            ),
+            "/dashboard/citizen/",
+        )
+
+        # 2. Repeated CNIC failures trigger temporary rate-limit even when X-Forwarded-For is spoofed
+        with override_settings(TRUSTED_PROXY_IPS=[]):
+            for idx in range(5):
+                variant = "82201-7740000-1" if idx % 2 == 0 else citizen.cnic
+                fail_resp = self.client.post(
+                    self.login_url,
+                    {"identifier": variant, "password": "WrongPassword!999"},
+                    REMOTE_ADDR="198.51.100.20",
+                    HTTP_X_FORWARDED_FOR=f"203.0.113.{idx + 1}",
+                )
+                self.assertEqual(fail_resp.status_code, 200)
+                self.assertContains(fail_resp, "Invalid CNIC or password")
+
+            locked_cnic = self.client.post(
+                self.login_url,
+                {"identifier": citizen.cnic, "password": self.password},
+                REMOTE_ADDR="198.51.100.20",
+                HTTP_X_FORWARDED_FOR="203.0.113.200",
+            )
+            self.assertEqual(locked_cnic.status_code, 200)
+            self.assertContains(locked_cnic, "Too many failed sign-in attempts.")
+            self.assertNotIn("_auth_user_id", self.client.session)
+
+        # 3. Citizen rate limit must NOT lock out staff login from the same IP
+        staff_ok = Client().post(
+            self.staff_login_url,
+            {"identifier": staff_user.cnic, "password": self.password},
+            REMOTE_ADDR="198.51.100.20",
+        )
+        self.assertRedirects(staff_ok, reverse("staff_dashboard"), fetch_redirect_response=False)
+
+        # 4. Repeated email failures (varying case/whitespace) trigger rate limit
+        for variant in (
+            "ratelimit.citizen@example.com",
+            "RATELIMIT.CITIZEN@EXAMPLE.COM",
+            "  Ratelimit.Citizen@Example.Com ",
+            "ratelimit.citizen@EXAMPLE.com",
+            "RateLimit.Citizen@example.COM",
+        ):
+            r = Client().post(
+                self.login_url,
+                {"identifier": variant, "password": "WrongPassword!888"},
+                REMOTE_ADDR="198.51.100.21",
+            )
+            self.assertEqual(r.status_code, 200)
+
+        locked_email = Client().post(
+            self.login_url,
+            {"identifier": citizen.email, "password": self.password},
+            REMOTE_ADDR="198.51.100.21",
+        )
+        self.assertEqual(locked_email.status_code, 200)
+        self.assertContains(locked_email, "Too many failed sign-in attempts.")
+
+        # 5. Unknown identifiers are rate-limited identically (no enumeration via rate-limit threshold)
+        for _ in range(5):
+            u = Client().post(
+                self.login_url,
+                {"identifier": "unknown.probe@example.com", "password": self.password},
+                REMOTE_ADDR="198.51.100.22",
+            )
+            self.assertEqual(u.status_code, 200)
+        locked_unknown = Client().post(
+            self.login_url,
+            {"identifier": "unknown.probe@example.com", "password": self.password},
+            REMOTE_ADDR="198.51.100.22",
+        )
+        self.assertContains(locked_unknown, "Too many failed sign-in attempts.")
+
+        # 6. LoginAttempt logs must never store raw CNIC, raw email, or password
+        citizen_logs = LoginAttempt.objects.filter(identifier__startswith="citizen_login:")
+        self.assertTrue(citizen_logs.exists())
+        for entry in citizen_logs:
+            self.assertNotIn(citizen.cnic, entry.identifier)
+            self.assertNotIn(citizen.email, entry.identifier)
+            self.assertNotIn("unknown.probe@example.com", entry.identifier)
+            self.assertNotIn(self.password, entry.identifier)
+            self.assertNotIn("WrongPassword", entry.identifier)
+
+        # 7. Rate-limit window expiry allows valid login again (no permanent account lockout)
+        LoginAttempt.objects.filter(
+            ip_address="198.51.100.20",
+            identifier__startswith="citizen_login:",
+        ).update(timestamp=timezone.now() - timedelta(minutes=16))
+        after_expiry = Client().post(
+            self.login_url,
+            {"identifier": citizen.cnic, "password": self.password},
+            REMOTE_ADDR="198.51.100.20",
+        )
+        self.assertRedirects(after_expiry, "/dashboard/citizen/")
+
+        # 8. Staff login failures must NOT lock out citizen login on the same IP
+        for _ in range(5):
+            Client().post(
+                self.staff_login_url,
+                {"identifier": staff_user.cnic, "password": "WrongStaffPassword!"},
+                REMOTE_ADDR="198.51.100.30",
+            )
+        citizen_after_staff_fails = Client().post(
+            self.login_url,
+            {"identifier": citizen.email, "password": self.password},
+            REMOTE_ADDR="198.51.100.30",
+        )
+        self.assertRedirects(citizen_after_staff_fails, "/dashboard/citizen/")

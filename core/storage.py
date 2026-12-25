@@ -221,6 +221,97 @@ def open_private_profile_picture(field_file):
     )
 
 
+def has_stored_profile_picture(user) -> bool:
+    """Safely return True only when user's profile_picture resolves privately and exists in storage."""
+    pic = getattr(user, "profile_picture", None)
+    name = getattr(pic, "name", "") or ""
+    if not name:
+        return False
+    try:
+        resolve_private_profile_picture_path(name)
+        return bool(pic.storage.exists(name))
+    except Exception:
+        return False
+
+
+def safe_delete_private_profile_picture(storage, relative_name: str) -> bool:
+    """Safely delete an old private profile picture after commit without raising if already missing."""
+    name = str(relative_name or "").strip()
+    if not name:
+        return False
+    try:
+        resolve_private_profile_picture_path(name)
+        if storage.exists(name):
+            storage.delete(name)
+            return True
+    except Exception:
+        return False
+    return False
+
+
+def collect_private_file_audit() -> dict[str, dict[str, int]]:
+    """Return aggregate existence/missing counts across all private FileField/ImageField models (no PII)."""
+    from .models import Complaint, InvestigationReport, OverseasVerificationDocument, User
+
+    specs = (
+        (
+            "User.profile_picture",
+            User.objects.exclude(profile_picture="").exclude(profile_picture__isnull=True),
+            "profile_picture",
+        ),
+        (
+            "Complaint.attachment",
+            Complaint.objects.exclude(attachment="").exclude(attachment__isnull=True),
+            "attachment",
+        ),
+        (
+            "InvestigationReport.attachment",
+            InvestigationReport.objects.exclude(attachment="").exclude(attachment__isnull=True),
+            "attachment",
+        ),
+        (
+            "OverseasVerificationDocument.file",
+            OverseasVerificationDocument.objects.exclude(file="").exclude(file__isnull=True),
+            "file",
+        ),
+    )
+
+    public_root = Path(settings.MEDIA_ROOT).resolve()
+    summary: dict[str, dict[str, int]] = {}
+    for label, qs, field_name in specs:
+        referenced = 0
+        existing = 0
+        missing = 0
+        in_public = 0
+        for obj in qs.only("id", field_name):
+            field_file = getattr(obj, field_name)
+            name = getattr(field_file, "name", "") or ""
+            if not name:
+                continue
+            referenced += 1
+            try:
+                exists_priv = bool(field_file.storage.exists(name))
+            except Exception:
+                exists_priv = False
+            if exists_priv:
+                existing += 1
+            else:
+                missing += 1
+                try:
+                    candidate = (public_root / name).resolve()
+                    if candidate.is_relative_to(public_root) and candidate.is_file():
+                        in_public += 1
+                except Exception:
+                    pass
+        summary[label] = {
+            "referenced": referenced,
+            "existing_in_private_storage": existing,
+            "missing": missing,
+            "present_in_public_media_root": in_public,
+        }
+    return summary
+
+
 def resolve_private_nicop_path(relative_name: str) -> Path:
     """Resolve and validate a NICOP document path strictly inside PRIVATE_MEDIA_ROOT.
 
@@ -346,6 +437,15 @@ def _sanitize_image_bytes(
 
 def validate_and_sanitize_profile_picture(uploaded_file) -> ContentFile:
     """Validate a citizen profile picture (JPG, JPEG, or PNG), strip EXIF metadata, and rename via UUID."""
+    raw_name = str(getattr(uploaded_file, "name", "") or "").strip()
+    raw_ext = os.path.splitext(raw_name.replace("\\", "/"))[1].lower()
+    if raw_ext in (".jpg", ".jpeg"):
+        expected_format = "JPEG"
+    elif raw_ext == ".png":
+        expected_format = "PNG"
+    else:
+        raise ValidationError("Invalid file extension. Only JPG, JPEG, and PNG images are allowed.")
+
     raw_bytes = _read_bounded_upload(
         uploaded_file,
         max_bytes=PROFILE_PICTURE_MAX_BYTES,
@@ -355,12 +455,14 @@ def validate_and_sanitize_profile_picture(uploaded_file) -> ContentFile:
 
     is_jpeg_magic = raw_bytes.startswith(b"\xff\xd8\xff")
     is_png_magic = raw_bytes.startswith(b"\x89PNG\r\n\x1a\n")
-    if not (is_jpeg_magic or is_png_magic):
-        raise ValidationError("Invalid profile picture. Only genuine JPG, JPEG, and PNG images are accepted.")
+    if expected_format == "JPEG" and not is_jpeg_magic:
+        raise ValidationError("File extension does not match image content. Expected a valid JPG or JPEG image.")
+    if expected_format == "PNG" and not is_png_magic:
+        raise ValidationError("File extension does not match image content. Expected a valid PNG image.")
 
     sanitized_bytes, _ct, ext, _w, _h = _sanitize_image_bytes(
         raw_bytes,
-        allowed_formats=("JPEG", "PNG"),
+        allowed_formats=(expected_format,),
         max_width=PROFILE_PICTURE_MAX_WIDTH,
         max_height=PROFILE_PICTURE_MAX_HEIGHT,
         max_pixels=PROFILE_PICTURE_MAX_PIXELS,

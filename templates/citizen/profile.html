@@ -23,11 +23,138 @@
 
   {% if messages %}
     {% for message in messages %}
-      <div class="note {% if message.tags == 'success' %}note-success{% endif %}" style="margin-bottom: 22px;">
+      <div class="note {% if 'success' in message.tags %}note-success{% elif 'error' in message.tags %}note-danger{% endif %}" style="margin-bottom: 22px; {% if 'error' in message.tags %}border-left-color: var(--bad); background: #fde8e8; color: var(--bad);{% endif %}">
         <strong>{{ message }}</strong>
       </div>
     {% endfor %}
   {% endif %}
+
+  <!-- Profile Photograph Management Card (Separate from Contact Form) -->
+  <div class="card citizen-profile-photo-card" style="box-shadow: var(--sh); border: 1px solid var(--b); border-radius: var(--r); padding: 24px 28px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:8px;">
+      <div>
+        <h3 style="margin:0 0 2px 0; color:var(--g8); font-size:17px;">Profile Photograph</h3>
+        <p style="margin:0; color:var(--m); font-size:13px;">Optional citizen photograph displayed on your portal header (JPG, JPEG, or PNG, max 5 MB).</p>
+      </div>
+    </div>
+
+    <div class="citizen-profile-photo-row">
+      <div class="citizen-profile-avatar-frame">
+        {% if photo_exists %}
+          <img
+            id="profilePhotoPreviewImg"
+            src="{% url 'citizen_profile_avatar' %}"
+            data-saved-src="{% url 'citizen_profile_avatar' %}"
+            data-has-saved="1"
+            data-avatar-img="profile"
+            alt="{{ request.user.full_name }}"
+            class="citizen-profile-avatar-img"
+          >
+          <div
+            id="profilePhotoDefaultAvatar"
+            class="citizen-profile-avatar-auto"
+            data-avatar-fallback="profile"
+            aria-label="{{ request.user.full_name }}"
+            hidden
+          >
+            <span>{{ request.user.initials }}</span>
+          </div>
+        {% else %}
+          <img
+            id="profilePhotoPreviewImg"
+            data-saved-src=""
+            data-has-saved="0"
+            alt="{{ request.user.full_name }}"
+            class="citizen-profile-avatar-img"
+            hidden
+          >
+          <div
+            id="profilePhotoDefaultAvatar"
+            class="citizen-profile-avatar-auto"
+            aria-label="{{ request.user.full_name }}"
+          >
+            <span>{{ request.user.initials }}</span>
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="citizen-profile-photo-body">
+        {% if photo_reference_missing %}
+          <div class="note" style="margin:0 0 10px 0; padding:10px 12px; font-size:13px;">
+            Your previously saved profile photograph file is missing from storage. You can upload a replacement photograph or remove the old entry.
+          </div>
+        {% elif not photo_exists %}
+          <p style="margin:0; color:var(--m); font-size:13.5px;">No profile photograph uploaded yet. Default initials avatar is active.</p>
+        {% else %}
+          <p style="margin:0; color:var(--g8); font-size:13.5px; font-weight:600;">Current profile photograph is active in private storage.</p>
+        {% endif %}
+
+        <div class="citizen-profile-photo-actions">
+          <form
+            id="citizenProfilePhotoForm"
+            method="POST"
+            action="{% url 'citizen_profile_photo_upload' %}"
+            enctype="multipart/form-data"
+            style="margin:0;"
+            novalidate
+          >
+            {% csrf_token %}
+            <input
+              type="file"
+              id="profilePhotoInput"
+              name="profile_picture"
+              accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+              hidden
+            >
+            <button type="button" id="profilePhotoChooseBtn" class="btn btn-primary">
+              {% if photo_exists %}Change Photograph{% else %}Upload Photograph{% endif %}
+            </button>
+
+            <div id="profilePhotoPendingPanel" class="citizen-profile-photo-pending" hidden>
+              <div style="font-size:12.5px; color:var(--m); margin-bottom:6px;">
+                Selected photograph ready to upload:
+                <span id="profilePhotoSelectedName" class="citizen-profile-photo-filename"></span>
+              </div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="submit" id="profilePhotoConfirmBtn" class="btn btn-primary">
+                  Confirm &amp; Upload
+                </button>
+                <button type="button" id="profilePhotoCancelBtn" class="btn btn-outline">
+                  Cancel Selection
+                </button>
+              </div>
+            </div>
+          </form>
+
+          {% if request.user.profile_picture %}
+            <form
+              id="citizenProfilePhotoRemoveForm"
+              method="POST"
+              action="{% url 'citizen_profile_photo_remove' %}"
+              style="margin:0;"
+            >
+              {% csrf_token %}
+              <button type="submit" id="profilePhotoRemoveBtn" class="btn btn-outline citizen-profile-photo-remove-btn">
+                Remove Photograph
+              </button>
+            </form>
+          {% endif %}
+        </div>
+
+        {% if photo_form.profile_picture.errors %}
+          <div class="citizen-profile-photo-error" role="alert">
+            {% for err in photo_form.profile_picture.errors %}{{ err }}{% if not forloop.last %} {% endif %}{% endfor %}
+          </div>
+        {% endif %}
+        {% if photo_form.non_field_errors %}
+          <div class="citizen-profile-photo-error" role="alert">
+            {% for err in photo_form.non_field_errors %}{{ err }}{% if not forloop.last %} {% endif %}{% endfor %}
+          </div>
+        {% endif %}
+        <div id="profilePhotoClientError" class="citizen-profile-photo-error" role="alert" hidden></div>
+      </div>
+    </div>
+  </div>
 
   <div class="card" style="box-shadow: var(--sh); border: 1px solid var(--b); border-radius: var(--r); padding: 28px;">
     <form method="POST" action="{% url 'citizen_profile' %}" novalidate>
@@ -106,27 +233,26 @@
             {% endif %}
           </div>
 
-          <!-- Email Address (Optional) -->
+          <!-- Registered Email (Read-only) -->
           <div class="field">
-            <label for="id_email">
-              <span>Email Address</span>
-              <span style="color:var(--m); font-weight:400; font-size:12.5px;">(Optional)</span>
+            <label for="id_registered_email" style="display:flex; justify-content:space-between; align-items:center;">
+              <span>Registered Email Address</span>
+              {% if request.user.email and request.user.is_email_verified %}
+                <span class="badge b-done" style="font-size:11.5px; padding:2px 8px;">Verified</span>
+              {% endif %}
             </label>
             <input
-              type="email"
-              id="id_email"
-              name="email"
-              value="{{ form.email.value|default:'' }}"
-              class="{% if form.email.errors %}input-error{% endif %}"
-              placeholder="name@example.com"
-              autocomplete="email"
+              type="text"
+              id="id_registered_email"
+              value="{{ request.user.email|default:'Not registered (legacy account)' }}"
+              readonly
+              disabled
+              style="background: #eef4f0; color: #2c4435; font-weight: 600; cursor: not-allowed; border-color: var(--b);"
+              aria-label="Registered Email Address (Read Only)"
             >
             <small style="color: var(--m); font-size: 12.5px; display: block; margin-top: 4px;">
-              Optional electronic address for correspondence.
+              Your registered email address is fixed after registration and cannot be changed online.
             </small>
-            {% if form.email.errors %}
-              <small style="color:var(--bad); font-weight:600; display:block; margin-top:4px;">{{ form.email.errors.0 }}</small>
-            {% endif %}
           </div>
         </div>
 
@@ -134,7 +260,7 @@
         <div class="field" style="margin-top: 10px; padding-top: 14px; border-top: 1px dashed var(--b);">
           <label for="id_current_password">
             <span>Current Password</span>
-            <span style="color:var(--m); font-weight:400; font-size:12.5px;">(Required only if changing mobile number or email)</span>
+            <span style="color:var(--m); font-weight:400; font-size:12.5px;">(Required only if changing mobile number)</span>
           </label>
           <div style="position:relative;">
             <input
@@ -142,7 +268,7 @@
               id="id_current_password"
               name="current_password"
               class="{% if form.current_password.errors %}input-error{% endif %}"
-              placeholder="Enter current password to authorize contact changes"
+              placeholder="Enter current password to authorize phone number change"
               autocomplete="current-password"
             >
           </div>
@@ -150,7 +276,7 @@
             <small style="color:var(--bad); font-weight:600; display:block; margin-top:4px;">{{ form.current_password.errors.0 }}</small>
           {% else %}
             <small style="color: var(--m); font-size: 12.5px; display: block; margin-top: 4px;">
-              To protect your account against unauthorized contact alterations, please provide your current password when editing your phone number or email address.
+              To protect your account against unauthorized contact alterations, please provide your current password when editing your phone number.
             </small>
           {% endif %}
         </div>
@@ -167,4 +293,8 @@
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/profile-photo.js' %}?v=1.0"></script>
 {% endblock %}

@@ -1,5 +1,6 @@
 import calendar
 import json
+import logging
 import mimetypes
 import os
 import re
@@ -42,6 +43,7 @@ from .forms import (
     CitizenLoginForm,
     CitizenPasswordChangeForm,
     CitizenProfileForm,
+    CitizenProfilePhotoForm,
     CitizenSetPasswordForm,
     CitizenSignupForm,
     ComplaintCategoryForm,
@@ -140,7 +142,17 @@ from .overseas_verification import (
     save_overseas_nicop_draft,
     submit_overseas_nicop_application,
 )
-from .storage import open_private_nicop_file, open_private_profile_picture, sanitize_original_filename
+from .storage import (
+    has_stored_profile_picture,
+    open_private_nicop_file,
+    open_private_profile_picture,
+    private_storage,
+    profile_picture_upload_path,
+    safe_delete_private_profile_picture,
+    sanitize_original_filename,
+)
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -181,12 +193,47 @@ def to_utc_iso(dt):
 # Rate limiting helpers
 # ---------------------------------------------------------------------------
 
-def _is_rate_limited(ip, window_seconds=900, max_attempts=5):
-    """Return True if IP has exceeded max failed login attempts in the window (5 failures locks for 15 mins)."""
+CITIZEN_LOGIN_ATTEMPT_PREFIX = "citizen_login:"
+CITIZEN_LOGIN_INVALID_IDENTIFIER = "citizen_login:invalid"
+
+
+def _citizen_login_rate_bucket(id_kind: str, normalized_id: str) -> str:
+    """Return a scoped, hashed non-PII bucket key for citizen login rate limiting."""
+    if not normalized_id:
+        return CITIZEN_LOGIN_INVALID_IDENTIFIER
+    digest = hash_security_token(f"{id_kind}:{normalized_id}")[:32]
+    return f"{CITIZEN_LOGIN_ATTEMPT_PREFIX}{digest}"
+
+
+def _is_citizen_login_rate_limited(ip: str, bucket: str | None = None) -> bool:
+    """Return True if a sliding-window citizen login limit is reached for this IP or identifier bucket."""
+    window_seconds = max(60, int(getattr(settings, "CITIZEN_LOGIN_RATE_LIMIT_WINDOW_SECONDS", 900)))
+    max_per_identifier = max(1, int(getattr(settings, "CITIZEN_LOGIN_MAX_ATTEMPTS_PER_IDENTIFIER", 5)))
+    max_per_ip = max(max_per_identifier, int(getattr(settings, "CITIZEN_LOGIN_MAX_ATTEMPTS_PER_IP", 15)))
     cutoff = timezone.now() - timedelta(seconds=window_seconds)
-    count = LoginAttempt.objects.filter(
-        ip_address=ip, succeeded=False, timestamp__gte=cutoff
-    ).count()
+
+    base_qs = LoginAttempt.objects.filter(
+        ip_address=ip,
+        identifier__startswith=CITIZEN_LOGIN_ATTEMPT_PREFIX,
+        succeeded=False,
+        timestamp__gte=cutoff,
+    )
+    if bucket and bucket != CITIZEN_LOGIN_INVALID_IDENTIFIER:
+        if base_qs.filter(identifier=bucket).count() >= max_per_identifier:
+            return True
+    return base_qs.count() >= max_per_ip
+
+
+def _is_rate_limited(ip, window_seconds=900, max_attempts=5):
+    """Return True if IP has exceeded max failed staff/recovery attempts (isolated from citizen login)."""
+    cutoff = timezone.now() - timedelta(seconds=window_seconds)
+    count = (
+        LoginAttempt.objects.filter(
+            ip_address=ip, succeeded=False, timestamp__gte=cutoff
+        )
+        .exclude(identifier__startswith=CITIZEN_LOGIN_ATTEMPT_PREFIX)
+        .count()
+    )
     return count >= max_attempts
 
 
@@ -1227,13 +1274,13 @@ def citizen_guidelines_page(request):
 # ---------------------------------------------------------------------------
 
 def login_view(request):
-    """Citizen login using 13-digit CNIC and password.
+    """Citizen login supporting either 13-digit CNIC or unique verified citizen email + password.
 
     - Authenticated citizens are redirected to their dashboard or safe next destination.
-    - Pending email-verification accounts are blocked from signing in until verified.
-    - Session timestamps are initialized on login.
-    - Internal next destinations are validated against allowed hosts.
-    - Clear expiry, unverified, or deactivation notices are displayed.
+    - CNIC login preserves full legacy compatibility (including email-less accounts) and verification prompts.
+    - Email login requires a unique case-insensitive match across all roles, CITIZEN role, active status,
+      and verified email (`is_email_verified=True`), failing closed with generic messages.
+    - Session timestamps are initialized on login and `next` redirects are host/scheme validated.
     """
     if request.user.is_authenticated:
         if request.user.role == User.Role.CITIZEN:
@@ -1259,23 +1306,91 @@ def login_view(request):
         show_verification_route = True
 
     if request.method == "POST":
-        if form.is_valid():
-            cnic = form.cleaned_data["cnic"]
+        client_ip = get_verified_client_ip(request)
+        if _is_citizen_login_rate_limited(client_ip):
+            error_message = (
+                "Too many failed sign-in attempts. Please wait 15 minutes before trying again."
+            )
+        elif form.is_valid():
+            id_kind, normalized_id = form.parse_identifier()
+            rate_bucket = _citizen_login_rate_bucket(id_kind, normalized_id)
             password = form.cleaned_data["password"]
-            user = authenticate(request, username=cnic, password=password)
 
-            if user is not None:
-                if user.role != User.Role.CITIZEN:
-                    error_message = (
-                        "This login is for citizens only. Administrative officers please log in via the Staff Portal."
-                    )
-                elif getattr(user, "needs_email_verification", False):
-                    if user.email:
-                        request.session["pending_verification_email"] = user.email
-                    error_message = "Please verify your email before signing in."
-                    show_verification_route = True
+            if _is_citizen_login_rate_limited(client_ip, rate_bucket):
+                error_message = (
+                    "Too many failed sign-in attempts. Please wait 15 minutes before trying again."
+                )
+            elif id_kind == "cnic":
+                user = authenticate(request, username=normalized_id, password=password)
+
+                if user is not None:
+                    if user.role != User.Role.CITIZEN:
+                        _record_attempt(client_ip, rate_bucket, succeeded=False)
+                        error_message = (
+                            "This login is for citizens only. Administrative officers please log in via the Staff Portal."
+                        )
+                    elif getattr(user, "needs_email_verification", False):
+                        _record_attempt(client_ip, rate_bucket, succeeded=False)
+                        if user.email:
+                            request.session["pending_verification_email"] = user.email
+                        error_message = "Please verify your email before signing in."
+                        show_verification_route = True
+                    else:
+                        _record_attempt(client_ip, rate_bucket, succeeded=True)
+                        login(request, user)
+                        now = time.time()
+                        request.session["login_time"] = now
+                        request.session["last_activity"] = now
+
+                        next_url = request.GET.get("next") or request.POST.get("next")
+                        if next_url and url_has_allowed_host_and_scheme(
+                            url=next_url,
+                            allowed_hosts={request.get_host()},
+                            require_https=request.is_secure(),
+                        ):
+                            return redirect(next_url)
+                        return redirect("citizen_dashboard")
                 else:
-                    login(request, user)
+                    _record_attempt(client_ip, rate_bucket, succeeded=False)
+                    candidate = User.objects.filter(cnic=normalized_id).first()
+                    if candidate and candidate.check_password(password):
+                        if not candidate.is_active:
+                            error_message = "Your account has been deactivated. Please contact portal support."
+                        elif getattr(candidate, "needs_email_verification", False):
+                            if candidate.email:
+                                request.session["pending_verification_email"] = candidate.email
+                            error_message = "Please verify your email before signing in."
+                            show_verification_route = True
+                        else:
+                            error_message = "Invalid CNIC or password. Please verify and try again."
+                    else:
+                        error_message = "Invalid CNIC or password. Please verify and try again."
+            else:
+                generic_email_error = (
+                    "Invalid email or password. If your email is unverified or shared across accounts, "
+                    "verify your email or sign in using your CNIC."
+                )
+                matches = list(User.objects.filter(email__iexact=normalized_id).exclude(email="")[:2])
+                candidate = matches[0] if len(matches) == 1 else None
+                authenticated_user = None
+                if (
+                    candidate is not None
+                    and candidate.role == User.Role.CITIZEN
+                    and candidate.is_active
+                    and not getattr(candidate, "is_archived", False)
+                    and candidate.is_email_verified
+                ):
+                    user = authenticate(request, username=candidate.cnic, password=password)
+                    if (
+                        user is not None
+                        and user.role == User.Role.CITIZEN
+                        and not getattr(user, "needs_email_verification", False)
+                    ):
+                        authenticated_user = user
+
+                if authenticated_user is not None:
+                    _record_attempt(client_ip, rate_bucket, succeeded=True)
+                    login(request, authenticated_user)
                     now = time.time()
                     request.session["login_time"] = now
                     request.session["last_activity"] = now
@@ -1288,20 +1403,10 @@ def login_view(request):
                     ):
                         return redirect(next_url)
                     return redirect("citizen_dashboard")
-            else:
-                candidate = User.objects.filter(cnic=cnic).first()
-                if candidate and candidate.check_password(password):
-                    if not candidate.is_active:
-                        error_message = "Your account has been deactivated. Please contact portal support."
-                    elif getattr(candidate, "needs_email_verification", False):
-                        if candidate.email:
-                            request.session["pending_verification_email"] = candidate.email
-                        error_message = "Please verify your email before signing in."
-                        show_verification_route = True
-                    else:
-                        error_message = "Invalid CNIC or password. Please verify and try again."
-                else:
-                    error_message = "Invalid CNIC or password. Please verify and try again."
+                _record_attempt(client_ip, rate_bucket, succeeded=False)
+                error_message = generic_email_error
+        elif request.POST.get("identifier") or request.POST.get("cnic"):
+            _record_attempt(client_ip, CITIZEN_LOGIN_INVALID_IDENTIFIER, succeeded=False)
 
     return render(
         request,
@@ -2836,6 +2941,41 @@ def overseas_verification_document_download(request, doc_id):
     return response
 
 
+def _resolve_avatar_content_type(filename: str) -> str:
+    """Return strict image content type for stored citizen profile pictures."""
+    lower_name = str(filename or "").lower()
+    if lower_name.endswith(".jpg") or lower_name.endswith(".jpeg"):
+        return "image/jpeg"
+    if lower_name.endswith(".png"):
+        return "image/png"
+    guessed, _ = mimetypes.guess_type(lower_name)
+    if guessed in ("image/jpeg", "image/png"):
+        return guessed
+    return "application/octet-stream"
+
+
+def _cleanup_unreferenced_profile_picture(storage, old_name: str) -> None:
+    """Delete an obsolete profile picture only if no user still references it."""
+    if not old_name:
+        return
+    if User.objects.filter(profile_picture=old_name).exists():
+        return
+    safe_delete_private_profile_picture(storage, old_name)
+
+
+def _build_citizen_profile_context(user, form=None, photo_form=None):
+    """Build consistent template context for the citizen profile page."""
+    raw_name = getattr(getattr(user, "profile_picture", None), "name", "") or ""
+    photo_exists = has_stored_profile_picture(user)
+    return {
+        "user": user,
+        "form": form if form is not None else CitizenProfileForm(user=user),
+        "photo_form": photo_form if photo_form is not None else CitizenProfilePhotoForm(),
+        "photo_exists": photo_exists,
+        "photo_reference_missing": bool(raw_name and not photo_exists),
+    }
+
+
 @never_cache
 @citizen_required
 @require_GET
@@ -2850,9 +2990,7 @@ def citizen_profile_avatar(request):
     except (FileNotFoundError, ValidationError) as exc:
         raise Http404("Profile picture not found.") from exc
 
-    content_type, _ = mimetypes.guess_type(pic.name)
-    if content_type not in ("image/jpeg", "image/png"):
-        content_type = "application/octet-stream"
+    content_type = _resolve_avatar_content_type(pic.name)
 
     response = FileResponse(handle, as_attachment=False, content_type=content_type)
     response["X-Content-Type-Options"] = "nosniff"
@@ -2863,16 +3001,17 @@ def citizen_profile_avatar(request):
     return response
 
 
+@never_cache
 @citizen_required
 def citizen_profile(request):
     """Protected Citizen Profile view:
 
-    - Displays full name, read-only CNIC, phone number, and optional email.
+    - Displays profile photograph controls, read-only CNIC, read-only registered email, and editable phone/name.
     - Authenticated user is strictly the profile owner (ignores any external user IDs).
-    - Whitelists editable fields: full_name, phone, email.
-    - Rejects attempts to modify CNIC, roles, permissions, or account status.
-    - Requires current password to confirm phone or email changes.
-    - Does not alter historical complaints or label new contacts as verified.
+    - Whitelists editable contact fields: full_name, phone.
+    - Rejects attempts to modify email, CNIC, roles, permissions, verification status, or other accounts.
+    - Requires current password to confirm phone number changes.
+    - Does not alter historical complaints or trigger verification emails.
     """
     form = CitizenProfileForm(request.POST or None, user=request.user)
 
@@ -2885,11 +3024,85 @@ def citizen_profile(request):
     return render(
         request,
         "citizen/profile.html",
-        {
-            "user": request.user,
-            "form": form,
-        },
+        _build_citizen_profile_context(request.user, form=form),
     )
+
+
+@never_cache
+@citizen_required
+@require_POST
+def citizen_profile_photo_upload(request):
+    """Validate, sanitize, and store/replace the authenticated citizen's private profile photograph."""
+    photo_form = CitizenProfilePhotoForm(request.POST, request.FILES)
+    if not photo_form.is_valid():
+        return render(
+            request,
+            "citizen/profile.html",
+            _build_citizen_profile_context(request.user, photo_form=photo_form),
+        )
+
+    sanitized_file = photo_form.cleaned_data["profile_picture"]
+    old_name = ""
+    new_saved_name = ""
+    try:
+        with transaction.atomic():
+            locked_user = User.objects.select_for_update().get(pk=request.user.pk)
+            old_name = getattr(locked_user.profile_picture, "name", "") or ""
+            target_name = profile_picture_upload_path(locked_user, sanitized_file.name)
+            new_saved_name = private_storage.save(target_name, sanitized_file)
+            if not new_saved_name or not private_storage.exists(new_saved_name):
+                raise OSError("Saved profile picture could not be verified in private storage.")
+            locked_user.profile_picture = new_saved_name
+            locked_user.save(update_fields=["profile_picture", "updated_at"])
+            if old_name and old_name != new_saved_name:
+                transaction.on_commit(
+                    lambda: _cleanup_unreferenced_profile_picture(private_storage, old_name)
+                )
+    except Exception:
+        logger.exception("Profile photograph save failed for citizen user_id=%s.", request.user.pk)
+        if new_saved_name and new_saved_name != old_name:
+            _cleanup_unreferenced_profile_picture(private_storage, new_saved_name)
+        photo_form.add_error(
+            "profile_picture",
+            "We could not save your profile photograph right now. Your previous photograph was preserved.",
+        )
+        return render(
+            request,
+            "citizen/profile.html",
+            _build_citizen_profile_context(request.user, photo_form=photo_form),
+        )
+
+    messages.success(request, "Your profile photograph has been updated successfully.")
+    return redirect("citizen_profile")
+
+
+@never_cache
+@citizen_required
+@require_POST
+def citizen_profile_photo_remove(request):
+    """Safely clear the authenticated citizen's profile photograph and remove the old file after commit."""
+    had_reference = False
+    try:
+        with transaction.atomic():
+            locked_user = User.objects.select_for_update().get(pk=request.user.pk)
+            old_name = getattr(locked_user.profile_picture, "name", "") or ""
+            had_reference = bool(old_name)
+            if old_name:
+                locked_user.profile_picture = ""
+                locked_user.save(update_fields=["profile_picture", "updated_at"])
+                transaction.on_commit(
+                    lambda: _cleanup_unreferenced_profile_picture(private_storage, old_name)
+                )
+    except Exception:
+        logger.exception("Profile photograph removal failed for citizen user_id=%s.", request.user.pk)
+        messages.error(request, "We could not remove your profile photograph right now. Please try again.")
+        return redirect("citizen_profile")
+
+    if had_reference:
+        messages.success(request, "Your profile photograph has been removed.")
+    else:
+        messages.info(request, "No profile photograph was set on your account.")
+    return redirect("citizen_profile")
 
 
 @citizen_required

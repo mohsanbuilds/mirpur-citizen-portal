@@ -153,27 +153,37 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   // -------------------------------------------------------------------------
-  // 4. Citizen Login Client Validation
+  // 4. Citizen Login Client Validation (CNIC or Email)
   // -------------------------------------------------------------------------
   const loginForm = document.getElementById("citizenLoginForm");
   if (loginForm) {
     loginForm.addEventListener("submit", function (e) {
       let isValid = true;
-      const cnicField = document.getElementById("loginCnicField");
-      const cnicInput = document.getElementById("loginCnic");
+      const identifierField =
+        document.getElementById("loginIdentifierField") || document.getElementById("loginCnicField");
+      const identifierInput =
+        document.getElementById("loginIdentifier") || document.getElementById("loginCnic");
       const passwordField = document.getElementById("loginPasswordField");
       const passwordInput = document.getElementById("loginPassword");
 
-      clearFieldError(cnicField);
+      clearFieldError(identifierField);
       clearFieldError(passwordField);
 
-      const rawCnic = cnicInput.value.replace(/[^\d]/g, "");
-      if (!rawCnic) {
-        setFieldError(cnicField, "Please enter your CNIC.");
+      const rawIdentifier = identifierInput ? identifierInput.value.trim() : "";
+      if (!rawIdentifier) {
+        setFieldError(identifierField, "Please enter your CNIC or email address.");
         isValid = false;
-      } else if (rawCnic.length !== 13) {
-        setFieldError(cnicField, "CNIC must be exactly 13 digits (e.g. 82201-1234567-1).");
-        isValid = false;
+      } else if (rawIdentifier.indexOf("@") !== -1) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawIdentifier)) {
+          setFieldError(identifierField, "Please enter a valid 13-digit CNIC or email address.");
+          isValid = false;
+        }
+      } else {
+        const rawCnic = rawIdentifier.replace(/[^\d]/g, "");
+        if (rawCnic.length !== 13 || !/^[0-9\-\s]+$/.test(rawIdentifier)) {
+          setFieldError(identifierField, "Please enter a valid 13-digit CNIC or email address.");
+          isValid = false;
+        }
       }
 
       if (!passwordInput.value) {

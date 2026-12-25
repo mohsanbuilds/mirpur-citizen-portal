@@ -88,29 +88,29 @@
             <input type="hidden" name="next" value="{{ next }}">
             {% endif %}
 
-            <!-- CNIC Field -->
-            <div class="auth-field" id="loginCnicField">
-              <label for="loginCnic" class="auth-label">
-                <span>CNIC (13 digits)</span>
+            <!-- CNIC or Email Address Field -->
+            <div class="auth-field" id="loginIdentifierField">
+              <label for="loginIdentifier" class="auth-label">
+                <span>CNIC or Email Address</span>
                 <span class="required" aria-hidden="true">*</span>
               </label>
               <div class="auth-input-wrapper">
                 <input
                   type="text"
-                  id="loginCnic"
-                  name="cnic"
-                  class="auth-input {% if form.cnic.errors %}has-error{% endif %}"
-                  placeholder="xxxxx-xxxxxxx-x or 13 digits"
-                  value="{{ form.cnic.value|default:'' }}"
+                  id="loginIdentifier"
+                  name="identifier"
+                  class="auth-input {% if form.identifier.errors %}has-error{% endif %}"
+                  placeholder="xxxxx-xxxxxxx-x or name@example.com"
+                  value="{{ form.identifier.value|default:'' }}"
                   autocomplete="username"
                   required
                 >
               </div>
-              <small class="field-helper">Enter with or without hyphens (e.g. 82201-1234567-1)</small>
-              {% if form.cnic.errors %}
-              <small class="field-error-msg" style="display:block;">{{ form.cnic.errors.0 }}</small>
+              <small class="field-helper">Enter your 13-digit CNIC (with or without hyphens) or verified email address</small>
+              {% if form.identifier.errors %}
+              <small class="field-error-msg" style="display:block;">{{ form.identifier.errors.0 }}</small>
               {% else %}
-              <small class="field-error-msg" id="loginCnicError"></small>
+              <small class="field-error-msg" id="loginIdentifierError"></small>
               {% endif %}
             </div>
 

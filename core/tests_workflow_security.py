@@ -1484,6 +1484,326 @@ class CitizenProfilePicturePrivateStorageTests(TestCase):
         self.assertTrue(legacy_media_path.is_file())
         self.assertEqual(legacy_media_path.read_bytes(), img_bytes)
 
+    @staticmethod
+    def _make_png_bytes(color=(15, 110, 50), size=(64, 64)):
+        import io
+        from PIL import Image, PngImagePlugin
+
+        buf = io.BytesIO()
+        img = Image.new("RGBA", size, color=color + (255,))
+        meta = PngImagePlugin.PngInfo()
+        meta.add_text("Author", "SecretPhotographer")
+        img.save(buf, format="PNG", pnginfo=meta)
+        return buf.getvalue()
+
+    def test_profile_photo_upload_validation_and_private_storage(self):
+        import io
+        from pathlib import Path
+        from unittest.mock import patch
+        from PIL import Image
+
+        upload_url = "/profile/photo/upload/"
+
+        # Unauthenticated upload blocked
+        anon = Client()
+        r_anon = anon.post(upload_url, {})
+        self.assertEqual(r_anon.status_code, 302)
+        self.assertIn(f"/login/?next={upload_url}", r_anon.url)
+
+        # Staff role rejected
+        dc_client = Client()
+        dc_client.force_login(self.dc_user)
+        self.assertEqual(dc_client.post(upload_url, {}).status_code, 403)
+
+        # GET not allowed
+        cit_client = Client()
+        cit_client.force_login(self.citizen)
+        self.assertEqual(cit_client.get(upload_url).status_code, 405)
+
+        # Initial profile page renders default initials avatar, upload action, and non-nested form structure
+        profile_get = cit_client.get("/profile/")
+        self.assertEqual(profile_get.status_code, 200)
+        profile_html = profile_get.content.decode("utf-8")
+        self.assertIn("Profile Photograph", profile_html)
+        self.assertIn("Upload Photograph", profile_html)
+        self.assertIn("profilePhotoDefaultAvatar", profile_html)
+        self.assertNotIn("Remove Photograph", profile_html)
+
+        # Valid JPEG upload strips EXIF, generates UUID filename, stores strictly in PRIVATE_MEDIA_ROOT
+        raw_jpeg = self._make_jpeg_with_exif_bytes()
+        with self.captureOnCommitCallbacks(execute=True):
+            up_jpg = cit_client.post(
+                upload_url,
+                {
+                    "profile_picture": SimpleUploadedFile(
+                        "Personal_CNIC_Photo.jpeg", raw_jpeg, content_type="image/jpeg"
+                    )
+                },
+            )
+        self.assertRedirects(up_jpg, "/profile/")
+        self.citizen.refresh_from_db()
+        jpg_name = self.citizen.profile_picture.name
+        self.assertRegex(jpg_name, r"^profile_pictures/[0-9a-f]{32}\.jpg$")
+        self.assertNotIn("Personal_CNIC_Photo", jpg_name)
+        jpg_priv = (Path(settings.PRIVATE_MEDIA_ROOT) / jpg_name).resolve()
+        jpg_pub = (Path(settings.MEDIA_ROOT) / jpg_name).resolve()
+        self.assertTrue(jpg_priv.is_file())
+        self.assertFalse(jpg_pub.exists())
+        with Image.open(jpg_priv) as saved_jpg:
+            self.assertEqual(len(saved_jpg.getexif()), 0)
+
+        # Avatar endpoint serves valid JPEG with private headers and profile shows Change + Remove
+        av_jpg = cit_client.get("/profile/avatar/")
+        self.assertEqual(av_jpg.status_code, 200)
+        self.assertEqual(av_jpg.headers.get("Content-Type"), "image/jpeg")
+        after_jpg_html = cit_client.get("/profile/").content.decode("utf-8")
+        self.assertIn("Change Photograph", after_jpg_html)
+        self.assertIn("Remove Photograph", after_jpg_html)
+
+        # Valid PNG upload strips PNG metadata and serves image/png
+        raw_png = self._make_png_bytes()
+        with self.captureOnCommitCallbacks(execute=True):
+            up_png = cit_client.post(
+                upload_url,
+                {
+                    "profile_picture": SimpleUploadedFile(
+                        "portrait.png", raw_png, content_type="image/png"
+                    )
+                },
+            )
+        self.assertRedirects(up_png, "/profile/")
+        self.citizen.refresh_from_db()
+        png_name = self.citizen.profile_picture.name
+        self.assertRegex(png_name, r"^profile_pictures/[0-9a-f]{32}\.png$")
+        png_priv = (Path(settings.PRIVATE_MEDIA_ROOT) / png_name).resolve()
+        self.assertTrue(png_priv.is_file())
+        with Image.open(png_priv) as saved_png:
+            self.assertNotIn("Author", saved_png.info)
+        av_png = cit_client.get("/profile/avatar/")
+        self.assertEqual(av_png.status_code, 200)
+        self.assertEqual(av_png.headers.get("Content-Type"), "image/png")
+
+        # Invalid extension, mismatched extension/content, fake content, corrupt, WEBP, oversized
+        bad_cases = [
+            ("wrong_ext.gif", raw_jpeg, "image/gif"),
+            ("wrong_ext.txt", raw_jpeg, "text/plain"),
+            ("jpeg_as_png.png", raw_jpeg, "image/png"),
+            ("png_as_jpg.jpg", raw_png, "image/jpeg"),
+            ("png_as_jpeg.jpeg", raw_png, "image/jpeg"),
+            ("image.webp", self._make_webp_bytes(), "image/webp"),
+            ("spoofed.jpg", b"<html><script>alert(1)</script></html>" * 5, "image/jpeg"),
+            ("corrupt.jpg", b"\xff\xd8\xff\xe0" + (b"\x00\x01" * 40), "image/jpeg"),
+            ("oversized.jpg", b"\xff\xd8\xff\xe0" + (b"X" * (5 * 1024 * 1024 + 64)), "image/jpeg"),
+        ]
+        for fname, payload, ctype in bad_cases:
+            bad_resp = cit_client.post(
+                upload_url,
+                {"profile_picture": SimpleUploadedFile(fname, payload, content_type=ctype)},
+            )
+            self.assertEqual(bad_resp.status_code, 200, f"Expected validation error for {fname}")
+            self.citizen.refresh_from_db()
+            self.assertEqual(self.citizen.profile_picture.name, png_name)
+            self.assertTrue(png_priv.is_file())
+
+        # Excessive image dimensions rejected cleanly without allocating 5000px canvas
+        huge_dim_bytes = io.BytesIO()
+        Image.new("RGB", (5000, 120), color=(20, 40, 80)).save(huge_dim_bytes, format="PNG")
+        dim_resp = cit_client.post(
+            upload_url,
+            {
+                "profile_picture": SimpleUploadedFile(
+                    "too_wide.png", huge_dim_bytes.getvalue(), content_type="image/png"
+                )
+            },
+        )
+        self.assertEqual(dim_resp.status_code, 200)
+        self.assertIn("dimensions exceed", dim_resp.content.decode("utf-8"))
+        self.citizen.refresh_from_db()
+        self.assertEqual(self.citizen.profile_picture.name, png_name)
+
+        # Decompression bomb error handled cleanly
+        with patch("core.storage.Image.open", side_effect=Image.DecompressionBombError("Bomb")):
+            bomb_resp = cit_client.post(
+                upload_url,
+                {
+                    "profile_picture": SimpleUploadedFile(
+                        "bomb.jpg", raw_jpeg, content_type="image/jpeg"
+                    )
+                },
+            )
+        self.assertEqual(bomb_resp.status_code, 200)
+        self.assertIn("decompression limits", bomb_resp.content.decode("utf-8"))
+
+    def test_profile_photo_safe_replacement_removal_and_missing_states(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        from django.core.management import call_command
+        from django.db import DatabaseError
+        from core.storage import collect_private_file_audit
+
+        upload_url = "/profile/photo/upload/"
+        remove_url = "/profile/photo/remove/"
+        img_1 = self._make_jpeg_with_exif_bytes(color=(20, 100, 40))
+        img_2 = self._make_jpeg_with_exif_bytes(color=(40, 60, 180))
+        other_img = self._make_jpeg_with_exif_bytes(color=(200, 30, 30))
+
+        # Preserve another user's photograph and an unrelated private file in profile_pictures/
+        self.other_citizen.profile_picture = SimpleUploadedFile("other.jpg", other_img, content_type="image/jpeg")
+        self.other_citizen.save()
+        other_priv = (Path(settings.PRIVATE_MEDIA_ROOT) / self.other_citizen.profile_picture.name).resolve()
+
+        cit_client = Client()
+        cit_client.force_login(self.citizen)
+
+        # Same client filename produces distinct UUID filenames
+        with self.captureOnCommitCallbacks(execute=True):
+            cit_client.post(
+                upload_url,
+                {"profile_picture": SimpleUploadedFile("photo.jpg", img_1, content_type="image/jpeg")},
+            )
+        self.citizen.refresh_from_db()
+        first_name = self.citizen.profile_picture.name
+        first_path = (Path(settings.PRIVATE_MEDIA_ROOT) / first_name).resolve()
+        self.assertTrue(first_path.is_file())
+
+        # During replacement before on_commit runs, BOTH old and new files exist; after commit, old file is removed
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            rep_resp = cit_client.post(
+                upload_url,
+                {"profile_picture": SimpleUploadedFile("photo.jpg", img_2, content_type="image/jpeg")},
+            )
+        self.assertRedirects(rep_resp, "/profile/")
+        self.citizen.refresh_from_db()
+        second_name = self.citizen.profile_picture.name
+        second_path = (Path(settings.PRIVATE_MEDIA_ROOT) / second_name).resolve()
+        self.assertNotEqual(first_name, second_name)
+        self.assertTrue(second_path.is_file())
+        self.assertTrue(first_path.is_file())
+        for cb in callbacks:
+            cb()
+        self.assertFalse(first_path.exists())
+        self.assertTrue(second_path.is_file())
+        self.assertTrue(other_priv.is_file())
+
+        # Failed DB/storage save preserves existing photo and cleans up orphan
+        with (
+            patch("core.views.private_storage.exists", return_value=False),
+            self.assertLogs("core.views", level="ERROR"),
+        ):
+            fail_resp = cit_client.post(
+                upload_url,
+                {"profile_picture": SimpleUploadedFile("fail.jpg", img_1, content_type="image/jpeg")},
+            )
+        self.assertEqual(fail_resp.status_code, 200)
+        self.assertIn("could not save your profile photograph", fail_resp.content.decode("utf-8").lower())
+        self.citizen.refresh_from_db()
+        self.assertEqual(self.citizen.profile_picture.name, second_name)
+        self.assertTrue(second_path.is_file())
+
+        # DB failure on User.save AFTER private_storage.save writes new file:
+        # old DB reference and old physical file are preserved, new unreferenced file is cleaned up,
+        # and other users' files remain untouched.
+        priv_profile_dir = (Path(settings.PRIVATE_MEDIA_ROOT) / "profile_pictures").resolve()
+        before_files = {p.name for p in priv_profile_dir.iterdir() if p.is_file()}
+        saved_new_names = []
+        from core.storage import private_storage as _real_private_storage
+
+        orig_save = _real_private_storage.save
+
+        def _recording_save(name, content, *args, **kwargs):
+            saved = orig_save(name, content, *args, **kwargs)
+            saved_new_names.append(saved)
+            return saved
+
+        with (
+            patch("core.views.private_storage.save", side_effect=_recording_save),
+            patch.object(User, "save", side_effect=DatabaseError("Simulated DB error")),
+            self.assertLogs("core.views", level="ERROR"),
+        ):
+            db_fail_resp = cit_client.post(
+                upload_url,
+                {"profile_picture": SimpleUploadedFile("dbfail.jpg", img_1, content_type="image/jpeg")},
+            )
+        self.assertEqual(db_fail_resp.status_code, 200)
+        self.assertEqual(len(saved_new_names), 1)
+        self.assertNotEqual(saved_new_names[0], second_name)
+        self.citizen.refresh_from_db()
+        self.assertEqual(self.citizen.profile_picture.name, second_name)
+        self.assertTrue(second_path.is_file())
+        self.assertTrue(other_priv.is_file())
+        after_files = {p.name for p in priv_profile_dir.iterdir() if p.is_file()}
+        self.assertEqual(after_files, before_files)
+        self.assertFalse((Path(settings.PRIVATE_MEDIA_ROOT) / saved_new_names[0]).exists())
+
+        # Missing physical file on disk renders missing-file notice gracefully on /profile/ and fallback in base.html,
+        # returns 404 on /profile/avatar/, and allows replacement and removal gracefully
+        second_path.unlink()
+        missing_profile_html = cit_client.get("/profile/").content.decode("utf-8")
+        self.assertIn("missing from storage", missing_profile_html)
+        self.assertIn('data-avatar-fallback="header"', missing_profile_html)
+        self.assertEqual(cit_client.get("/profile/avatar/").status_code, 404)
+
+        # Replacement succeeds even when old physical file is already missing
+        with self.captureOnCommitCallbacks(execute=True):
+            rep_missing = cit_client.post(
+                upload_url,
+                {"profile_picture": SimpleUploadedFile("recovered.jpg", img_1, content_type="image/jpeg")},
+            )
+        self.assertRedirects(rep_missing, "/profile/")
+        self.citizen.refresh_from_db()
+        third_name = self.citizen.profile_picture.name
+        third_path = (Path(settings.PRIVATE_MEDIA_ROOT) / third_name).resolve()
+        self.assertTrue(third_path.is_file())
+
+        # Unauthorized removal blocked (anon 302, staff 403, GET 405)
+        self.assertEqual(Client().post(remove_url).status_code, 302)
+        dc_client = Client()
+        dc_client.force_login(self.dc_user)
+        self.assertEqual(dc_client.post(remove_url).status_code, 403)
+        self.assertEqual(cit_client.get(remove_url).status_code, 405)
+
+        # Safe removal clears DB field first and deletes old file only after commit, preserving unrelated files
+        with self.captureOnCommitCallbacks(execute=False) as rem_callbacks:
+            rem_resp = cit_client.post(remove_url)
+        self.assertRedirects(rem_resp, "/profile/")
+        self.citizen.refresh_from_db()
+        self.assertEqual(self.citizen.profile_picture.name, "")
+        self.assertTrue(third_path.is_file())
+        for cb in rem_callbacks:
+            cb()
+        self.assertFalse(third_path.exists())
+        self.assertTrue(other_priv.is_file())
+        self.assertEqual(cit_client.get("/profile/avatar/").status_code, 404)
+
+        # Removing again when no photo or missing file succeeds gracefully
+        with self.captureOnCommitCallbacks(execute=True):
+            rem_empty = cit_client.post(remove_url)
+        self.assertRedirects(rem_empty, "/profile/")
+
+        # Invalid/traversal DB reference returns 404 on /profile/avatar/ and 200 on /profile/ without 500
+        User.objects.filter(pk=self.citizen.pk).update(profile_picture="../secrets/leak.jpg")
+        self.citizen.refresh_from_db()
+        self.assertEqual(cit_client.get("/profile/").status_code, 200)
+        self.assertEqual(cit_client.get("/profile/avatar/").status_code, 404)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertRedirects(cit_client.post(remove_url), "/profile/")
+
+        # Private file audit returns accurate aggregate counts with zero PII
+        User.objects.filter(pk=self.citizen.pk).update(profile_picture="profile_pictures/missing_audit_test.jpg")
+        audit = collect_private_file_audit()
+        self.assertEqual(audit["User.profile_picture"]["referenced"], 2)
+        self.assertEqual(audit["User.profile_picture"]["existing_in_private_storage"], 1)
+        self.assertEqual(audit["User.profile_picture"]["missing"], 1)
+
+        import io as _io
+        out = _io.StringIO()
+        call_command("audit_private_files", stdout=out)
+        audit_text = out.getvalue()
+        self.assertIn("User.profile_picture: referenced=2, existing=1, missing=1", audit_text)
+        self.assertNotIn("Amina", audit_text)
+        self.assertNotIn("8220190011001", audit_text)
+        self.assertNotIn("missing_audit_test.jpg", audit_text)
+
     def test_private_file_response_no_longer_falls_back_to_media_root(self):
         from pathlib import Path
 

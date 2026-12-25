@@ -627,15 +627,18 @@ class PortalStaffPasswordResetForm(PasswordResetForm):
 
 
 class CitizenLoginForm(forms.Form):
-    cnic = forms.CharField(
-        max_length=20,
+    """Citizen login form accepting a 13-digit CNIC or registered email address."""
+
+    identifier = forms.CharField(
+        max_length=254,
         required=True,
-        label="CNIC",
+        label="CNIC or Email Address",
         widget=forms.TextInput(
             attrs={
                 "class": "auth-input",
-                "placeholder": "Enter your 13-digit CNIC",
+                "placeholder": "xxxxx-xxxxxxx-x or name@example.com",
                 "autocomplete": "username",
+                "id": "loginIdentifier",
             }
         ),
     )
@@ -651,12 +654,47 @@ class CitizenLoginForm(forms.Form):
         ),
     )
 
-    def clean_cnic(self):
-        raw = self.cleaned_data.get("cnic", "")
+    def __init__(self, *args, **kwargs):
+        data = args[0] if args else kwargs.get("data")
+        if data and "identifier" not in data and "cnic" in data:
+            if hasattr(data, "copy"):
+                data = data.copy()
+            else:
+                data = dict(data)
+            data["identifier"] = data["cnic"]
+            if args:
+                args = (data,) + args[1:]
+            else:
+                kwargs["data"] = data
+        super().__init__(*args, **kwargs)
+
+    def __getitem__(self, name):
+        if name == "cnic":
+            return self["identifier"]
+        return super().__getitem__(name)
+
+    @property
+    def cnic(self):
+        return self["identifier"]
+
+    def parse_identifier(self) -> tuple[str, str]:
+        """Classify and normalize cleaned identifier into ('cnic', digits) or ('email', lower_email)."""
+        raw = str(self.cleaned_data.get("identifier", "") or "").strip()
+        if not raw:
+            raise ValidationError("Please enter your CNIC or email address.")
+        if "@" in raw:
+            try:
+                return ("email", normalize_email_address(raw))
+            except ValidationError:
+                raise ValidationError("Please enter a valid 13-digit CNIC or email address.")
         try:
-            return normalize_cnic(raw)
+            return ("cnic", normalize_cnic(raw))
         except ValidationError:
-            raise ValidationError("Please enter a valid 13-digit CNIC.")
+            raise ValidationError("Please enter a valid 13-digit CNIC or email address.")
+
+    def clean_identifier(self):
+        _, normalized_value = self.parse_identifier()
+        return normalized_value
 
 
 class StaffLoginForm(forms.Form):
@@ -1769,11 +1807,10 @@ class OfficerPasswordChangeForm(forms.Form):
 class CitizenProfileForm(forms.Form):
     """Citizen Profile Form with strict server-side validation and field whitelisting.
 
-    - Whitelists: full_name, phone, email.
-    - CNIC is permanent NADRA identity: strictly read-only.
-    - Requires current password when updating phone number or email address.
-    - Keeps email optional, including when cleared.
-    - Rejects attempts to modify CNIC, roles, permissions, or other accounts.
+    - Whitelists editable fields: full_name, phone.
+    - CNIC and registered email are fixed account identity attributes (strictly read-only).
+    - Requires current password when updating phone number.
+    - Rejects attempts to modify email, CNIC, roles, permissions, verification flags, or other accounts.
     """
 
     full_name = forms.CharField(
@@ -1800,28 +1837,17 @@ class CitizenProfileForm(forms.Form):
             }
         ),
     )
-    email = forms.EmailField(
-        required=False,
-        label="Email Address",
-        widget=forms.EmailInput(
-            attrs={
-                "class": "auth-input",
-                "placeholder": "name@example.com (optional)",
-                "autocomplete": "email",
-            }
-        ),
-    )
     current_password = forms.CharField(
         required=False,
         label="Current Password",
         widget=forms.PasswordInput(
             attrs={
                 "class": "auth-input has-toggle",
-                "placeholder": "Enter current password to confirm phone/email changes",
+                "placeholder": "Enter current password to confirm phone changes",
                 "autocomplete": "current-password",
             }
         ),
-        help_text="Required only if updating your mobile number or email address.",
+        help_text="Required only if updating your mobile number.",
     )
 
     def __init__(self, *args, user=None, **kwargs):
@@ -1830,7 +1856,6 @@ class CitizenProfileForm(forms.Form):
         if self.user and not self.is_bound:
             self.fields["full_name"].initial = self.user.full_name
             self.fields["phone"].initial = self.user.phone
-            self.fields["email"].initial = self.user.email or ""
 
     def clean_full_name(self):
         full_name = self.cleaned_data.get("full_name", "").strip()
@@ -1842,38 +1867,18 @@ class CitizenProfileForm(forms.Form):
         raw = self.cleaned_data.get("phone", "")
         return normalize_phone(raw)
 
-    def clean_email(self):
-        raw_email = (self.cleaned_data.get("email") or "").strip()
-        if raw_email:
-            normalized = normalize_email_address(raw_email)
-            old_norm = (self.user.email or "").strip().lower() if self.user else ""
-            if normalized.lower() != old_norm and self.user:
-                conflict = (
-                    User.objects.filter(email__iexact=normalized)
-                    .exclude(email="")
-                    .exclude(pk=self.user.pk)
-                    .exists()
-                )
-                if conflict:
-                    raise ValidationError("This email address is already in use. Please sign in or use account recovery.")
-            return normalized
-        return ""
-
     def clean(self):
         cleaned_data = super().clean()
         phone = cleaned_data.get("phone")
-        email = cleaned_data.get("email", "")
         current_password = cleaned_data.get("current_password")
 
         if self.user:
-            phone_changed = phone and (phone != self.user.phone)
-            email_changed = (email.lower() != (self.user.email or "").strip().lower())
-
-            if phone_changed or email_changed:
+            phone_changed = bool(phone and (phone != self.user.phone))
+            if phone_changed:
                 if not current_password:
                     self.add_error(
                         "current_password",
-                        "Current password is required to update your phone number or email address.",
+                        "Current password is required to update your phone number.",
                     )
                 elif not self.user.check_password(current_password):
                     self.add_error(
@@ -1884,19 +1889,33 @@ class CitizenProfileForm(forms.Form):
         return cleaned_data
 
     def save(self):
-        """Saves strictly whitelisted fields to the authenticated citizen record."""
-        old_email = (self.user.email or "").strip().lower()
-        new_email = (self.cleaned_data["email"] or "").strip()
+        """Saves strictly whitelisted fields without modifying email or verification flags."""
         self.user.full_name = self.cleaned_data["full_name"]
         self.user.phone = self.cleaned_data["phone"]
-        self.user.email = new_email
-        update_fields = ["full_name", "phone", "email", "updated_at"]
-        if new_email.lower() != old_email and self.user.is_email_verified:
-            self.user.is_email_verified = False
-            self.user.email_verified_at = None
-            update_fields.extend(["is_email_verified", "email_verified_at"])
-        self.user.save(update_fields=update_fields)
+        self.user.save(update_fields=["full_name", "phone", "updated_at"])
         return self.user
+
+
+class CitizenProfilePhotoForm(forms.Form):
+    """Validates citizen profile photograph uploads strictly as JPG/JPEG/PNG up to 5 MB."""
+
+    profile_picture = forms.FileField(
+        required=True,
+        label="Profile Photograph",
+        widget=forms.FileInput(
+            attrs={
+                "id": "profilePhotoInput",
+                "accept": ".jpg,.jpeg,.png,image/jpeg,image/png",
+            }
+        ),
+        error_messages={"required": "Please choose a JPG, JPEG, or PNG photograph to upload."},
+    )
+
+    def clean_profile_picture(self):
+        pic = self.cleaned_data.get("profile_picture")
+        from .storage import validate_and_sanitize_profile_picture
+
+        return validate_and_sanitize_profile_picture(pic)
 
 
 class CitizenComplaintForm(forms.ModelForm):

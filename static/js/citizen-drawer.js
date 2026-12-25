@@ -3,6 +3,23 @@
  * Handles mobile sidebar toggle, backdrop click, Escape key, and focus return.
  */
 document.addEventListener("DOMContentLoaded", function () {
+  // Graceful browser fallback when an authenticated citizen's avatar image is missing (HTTP 404)
+  document.querySelectorAll("img[data-avatar-img]").forEach(function (imgEl) {
+    const key = imgEl.getAttribute("data-avatar-img");
+    const fallbackEl = document.querySelector('[data-avatar-fallback="' + key + '"]');
+    if (!fallbackEl) return;
+
+    function showFallback() {
+      imgEl.hidden = true;
+      fallbackEl.hidden = false;
+    }
+
+    imgEl.addEventListener("error", showFallback);
+    if (imgEl.complete && imgEl.naturalWidth === 0 && imgEl.getAttribute("src")) {
+      showFallback();
+    }
+  });
+
   const menuBtn = document.getElementById("citizenMenuBtn");
   const sidebar = document.getElementById("citizenSidebar");
   const backdrop = document.getElementById("citizenBackdrop");

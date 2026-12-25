@@ -39,7 +39,11 @@
         {% if request.user.is_authenticated %}
         {% if request.user.profile_picture %}
         <img src="{% url 'citizen_profile_avatar' %}" alt="{{ request.user.full_name }}"
-          class="citizen-header-avatar-img">
+          class="citizen-header-avatar-img" data-avatar-img="header">
+        <div class="citizen-header-avatar-auto" title="{{ request.user.full_name }}"
+          aria-label="{{ request.user.full_name }}" hidden data-avatar-fallback="header">
+          <span>{{ request.user.initials }}</span>
+        </div>
         {% else %}
         <div class="citizen-header-avatar-auto" title="{{ request.user.full_name }}"
           aria-label="{{ request.user.full_name }}">
