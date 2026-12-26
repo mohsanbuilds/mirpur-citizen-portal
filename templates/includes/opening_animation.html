@@ -1,166 +1,370 @@
 {% load static %}
-<div id="portalOpeningIntro" class="portal-intro-transparent-overlay" aria-hidden="true">
-  <div class="portal-rotating-logo-wrap">
-    <img id="portalIntroRotatingLogo"
-         src="{% static 'assets/kashmir-logo.png' %}"
-         alt=""
-         class="portal-rotating-logo"
-         width="124"
-         height="124">
+<div id="mcpPreloader" class="mcp-preloader" role="status" aria-live="polite" aria-busy="true" aria-label="Loading Mirpur Citizen Portal">
+  <div class="mcp-preloader__content">
+    <div class="mcp-preloader__rings" aria-hidden="true">
+      <div class="mcp-preloader__ring-outer"></div>
+      <div class="mcp-preloader__ring-inner"></div>
+      <div class="mcp-preloader__logo-wrap">
+        <img id="mcpPreloaderLogo"
+             src="{% static 'assets/kashmir-logo.png' %}"
+             alt=""
+             class="mcp-preloader__logo"
+             width="88"
+             height="88"
+             decoding="async">
+      </div>
+    </div>
+
+    <div class="mcp-preloader__brand">
+      <div class="mcp-preloader__title">MIRPUR CITIZEN PORTAL</div>
+      <div class="mcp-preloader__subtitle">DISTRICT ADMINISTRATION MIRPUR</div>
+    </div>
+
+    <div class="mcp-preloader__dots" aria-hidden="true">
+      <span class="mcp-preloader__dot"></span>
+      <span class="mcp-preloader__dot"></span>
+      <span class="mcp-preloader__dot"></span>
+    </div>
+
+    <span class="mcp-preloader__sr-only">Loading Mirpur Citizen Portal, please wait...</span>
   </div>
 </div>
 
 <style>
-  /* 100% transparent foreground layer - page behind is completely visible, interactive, and sharp */
-  .portal-intro-transparent-overlay {
+  .mcp-preloader {
     position: fixed;
     inset: 0;
     z-index: 999999;
-    background: transparent !important;
-    pointer-events: none !important;
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
+    padding: 24px;
+    background: radial-gradient(circle at 50% 42%, #ffffff 0%, #f3faf5 60%, #e6f4ea 100%);
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.35s ease, visibility 0.35s ease;
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
   }
 
-  .portal-rotating-logo-wrap {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  .mcp-preloader--hidden {
+    opacity: 0;
+    visibility: hidden;
     pointer-events: none;
   }
 
-  /* Rotating official logo:
-     - Preserves emblem artwork, colors, lettering, and proportions
-     - Subtle layered drop shadow gives clear visual separation above the underlying page
-     - 1.6s total duration: brief smooth entrance, complete clockwise rotation, gentle fade out
-  */
-  .portal-rotating-logo {
-    width: 124px;
-    height: 124px;
+  .mcp-preloader__content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    max-width: 92vw;
+  }
+
+  .mcp-preloader__rings {
+    position: relative;
+    width: 164px;
+    height: 164px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 22px;
+  }
+
+  .mcp-preloader__ring-outer,
+  .mcp-preloader__ring-inner {
+    position: absolute;
+    border-radius: 50%;
+    box-sizing: border-box;
+    pointer-events: none;
+  }
+
+  .mcp-preloader__ring-outer {
+    inset: 0;
+    border: 3.5px solid rgba(20, 112, 58, 0.14);
+    border-top-color: #14703a;
+    border-right-color: #0b3d1f;
+    animation: mcpPreloaderSpinCW 1.35s linear infinite;
+  }
+
+  .mcp-preloader__ring-inner {
+    inset: 12px;
+    border: 2.5px solid rgba(20, 112, 58, 0.10);
+    border-bottom-color: #10b981;
+    border-left-color: #c9a227;
+    animation: mcpPreloaderSpinCCW 1.85s linear infinite;
+  }
+
+  .mcp-preloader__logo-wrap {
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 8px 24px rgba(11, 61, 31, 0.10), 0 0 0 1px rgba(20, 112, 58, 0.10);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    box-sizing: border-box;
+  }
+
+  .mcp-preloader__logo {
+    width: 100%;
+    height: 100%;
+    max-width: 88px;
+    max-height: 88px;
     object-fit: contain;
     display: block;
-    pointer-events: none;
-    filter: drop-shadow(0 14px 28px rgba(0, 45, 18, 0.48)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.32));
-    animation: portalLogoSpin 1.6s cubic-bezier(0.25, 0.9, 0.35, 1) forwards;
+    animation: mcpPreloaderPulse 2.2s ease-in-out infinite;
     will-change: transform, opacity;
-    image-rendering: -webkit-optimize-contrast;
   }
 
-  @keyframes portalLogoSpin {
-    0% {
-      opacity: 0;
-      transform: scale(0.85) rotate(0deg);
+  .mcp-preloader__brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+
+  .mcp-preloader__title {
+    color: #0b3d1f;
+    font-size: clamp(16px, 2.2vw, 20px);
+    font-weight: 700;
+    letter-spacing: 0.11em;
+    line-height: 1.25;
+  }
+
+  .mcp-preloader__subtitle {
+    color: #14703a;
+    font-size: clamp(10.5px, 1.35vw, 12.5px);
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    line-height: 1.3;
+  }
+
+  .mcp-preloader__dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 12px;
+  }
+
+  .mcp-preloader__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: #14703a;
+    opacity: 0.35;
+    animation: mcpPreloaderDot 1.2s ease-in-out infinite;
+  }
+
+  .mcp-preloader__dot:nth-child(2) {
+    animation-delay: 0.18s;
+  }
+
+  .mcp-preloader__dot:nth-child(3) {
+    animation-delay: 0.36s;
+  }
+
+  .mcp-preloader__sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  @keyframes mcpPreloaderSpinCW {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  @keyframes mcpPreloaderSpinCCW {
+    from { transform: rotate(360deg); }
+    to { transform: rotate(0deg); }
+  }
+
+  @keyframes mcpPreloaderPulse {
+    0%, 100% {
+      transform: scale(1);
+      opacity: 0.94;
     }
-    15% {
+    50% {
+      transform: scale(1.045);
       opacity: 1;
-      transform: scale(1) rotate(54deg);
-    }
-    82% {
-      opacity: 1;
-      transform: scale(1) rotate(315deg);
-    }
-    100% {
-      opacity: 0;
-      transform: scale(0.9) rotate(360deg);
     }
   }
 
-  @-webkit-keyframes portalLogoSpin {
-    0% {
-      opacity: 0;
-      -webkit-transform: scale(0.85) rotate(0deg);
+  @keyframes mcpPreloaderDot {
+    0%, 80%, 100% {
+      transform: translateY(0);
+      opacity: 0.35;
     }
-    15% {
+    40% {
+      transform: translateY(-4px);
       opacity: 1;
-      -webkit-transform: scale(1) rotate(54deg);
-    }
-    82% {
-      opacity: 1;
-      -webkit-transform: scale(1) rotate(315deg);
-    }
-    100% {
-      opacity: 0;
-      -webkit-transform: scale(0.9) rotate(360deg);
     }
   }
 
   @media (max-width: 768px) {
-    .portal-rotating-logo {
-      width: 100px;
-      height: 100px;
+    .mcp-preloader__rings {
+      width: 144px;
+      height: 144px;
+      margin-bottom: 18px;
+    }
+
+    .mcp-preloader__ring-inner {
+      inset: 11px;
+    }
+
+    .mcp-preloader__logo-wrap {
+      width: 98px;
+      height: 98px;
+      padding: 10px;
     }
   }
 
   @media (max-width: 480px) {
-    .portal-rotating-logo {
-      width: 86px;
-      height: 86px;
+    .mcp-preloader__rings {
+      width: 126px;
+      height: 126px;
+      margin-bottom: 16px;
+    }
+
+    .mcp-preloader__ring-inner {
+      inset: 10px;
+    }
+
+    .mcp-preloader__logo-wrap {
+      width: 84px;
+      height: 84px;
+      padding: 9px;
+    }
+
+    .mcp-preloader__title {
+      letter-spacing: 0.08em;
+    }
+
+    .mcp-preloader__subtitle {
+      letter-spacing: 0.10em;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mcp-preloader {
+      transition: opacity 0.15s ease, visibility 0.15s ease;
+    }
+
+    .mcp-preloader__ring-outer,
+    .mcp-preloader__ring-inner,
+    .mcp-preloader__logo,
+    .mcp-preloader__dot {
+      animation: none !important;
+      transform: none !important;
+    }
+
+    .mcp-preloader__ring-outer {
+      border-color: rgba(20, 112, 58, 0.35);
+      border-top-color: #14703a;
+    }
+
+    .mcp-preloader__ring-inner {
+      border-color: rgba(201, 162, 39, 0.35);
+    }
+
+    .mcp-preloader__logo {
+      opacity: 1;
+    }
+
+    .mcp-preloader__dot {
+      opacity: 0.65;
     }
   }
 </style>
 
 <script>
-(function() {
-  var STORAGE_KEY = 'mcp_portal_intro_seen';
-  var overlay = document.getElementById('portalOpeningIntro');
-  var logo = document.getElementById('portalIntroRotatingLogo');
+(function () {
+  var overlay = document.getElementById('mcpPreloader');
+  if (!overlay) return;
 
-  function isReducedMotion() {
+  var logo = document.getElementById('mcpPreloaderLogo');
+  var hidden = false;
+  var fallbackTimer = null;
+  var removeTimer = null;
+
+  function prefersReducedMotion() {
     try {
-      return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    } catch(e) {
+      return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) {
       return false;
     }
   }
 
-  function hasSeenIntro() {
-    try {
-      return sessionStorage.getItem(STORAGE_KEY) === '1';
-    } catch(e) {
-      return false;
+  function removeOverlay() {
+    if (removeTimer !== null) {
+      clearTimeout(removeTimer);
+      removeTimer = null;
     }
-  }
-
-  function markSeen() {
-    try {
-      sessionStorage.setItem(STORAGE_KEY, '1');
-    } catch(e) {}
-  }
-
-  // Fast path: if already seen in this session or reduced motion preferred, remove immediately
-  if (hasSeenIntro() || isReducedMotion()) {
-    document.documentElement.classList.add('intro-seen');
-    if (overlay && overlay.parentNode) {
-      overlay.parentNode.removeChild(overlay);
-    }
-    return;
-  }
-
-  // First visit: mark seen now so subsequent navigations/refreshes skip
-  markSeen();
-
-  function cleanup() {
     if (overlay && overlay.parentNode) {
       overlay.parentNode.removeChild(overlay);
     }
   }
 
-  // Fail-safe if image fails to load
-  if (logo) {
-    logo.addEventListener('error', cleanup);
+  function hidePreloader() {
+    if (hidden) return;
+    hidden = true;
+    if (fallbackTimer !== null) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+    try {
+      overlay.setAttribute('aria-busy', 'false');
+      overlay.classList.add('mcp-preloader--hidden');
+      overlay.style.pointerEvents = 'none';
+    } catch (e) {
+      removeOverlay();
+      return;
+    }
+    var delay = prefersReducedMotion() ? 160 : 380;
+    removeTimer = setTimeout(removeOverlay, delay);
   }
 
-  // Remove completely after 1.6s duration finishes
-  setTimeout(cleanup, 1600);
+  try {
+    if (logo) {
+      logo.addEventListener('error', function () {
+        logo.style.display = 'none';
+      }, { once: true });
+    }
 
-  // Hard safety net (max 2.0s) so screen can never get blocked
-  setTimeout(cleanup, 2000);
+    window.addEventListener('pageshow', function (event) {
+      if (event && event.persisted) {
+        hidePreloader();
+      }
+    });
+
+    if (document.readyState === 'complete') {
+      if (window.requestAnimationFrame) {
+        window.requestAnimationFrame(hidePreloader);
+      } else {
+        hidePreloader();
+      }
+    } else {
+      window.addEventListener('load', hidePreloader, { once: true });
+      // Safety fallback if the load event is stalled or never fires.
+      fallbackTimer = setTimeout(hidePreloader, 3500);
+    }
+  } catch (e) {
+    hidePreloader();
+  }
 })();
 </script>
 <noscript>
   <style>
-    #portalOpeningIntro { display: none !important; }
+    #mcpPreloader { display: none !important; }
   </style>
 </noscript>
