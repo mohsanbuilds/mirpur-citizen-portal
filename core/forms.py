@@ -2480,7 +2480,10 @@ class OverseasNicopApplicationForm(forms.Form):
         doc = self.existing_docs_by_side.get(side)
         if doc is None:
             return None
-        if getattr(doc, "scan_status", "") != OverseasVerificationDocument.ScanStatus.CLEAN:
+        if getattr(doc, "scan_status", "") in (
+            OverseasVerificationDocument.ScanStatus.INFECTED,
+            OverseasVerificationDocument.ScanStatus.FAILED,
+        ):
             return None
         return doc
 

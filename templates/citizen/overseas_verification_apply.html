@@ -80,7 +80,7 @@
     <span class="badge b-overseas">NICOP / Smart NICOP Only</span>
   </div>
   <p style="color:var(--m); font-size:14px; margin-bottom:14px; line-height:1.5;">
-    Submit your 13-digit NADRA NICOP / Smart NICOP for Super Administrator review. Passport verification is not part of Version 1. Existing complaint submissions remain available regardless of verification status.
+    Submit your 13-digit NADRA NICOP / Smart NICOP for review by the relevant verification authority. Passport verification is not part of Version 1. Domestic complaint submissions remain available independently.
   </p>
 
   {% if profile %}
@@ -98,13 +98,6 @@
           </ul>
         </div>
       {% endif %}
-    </div>
-  {% endif %}
-
-  {% if not uploads_enabled or not scanner_ready %}
-    <div class="service-unavailable-banner" role="alert">
-      <strong>Identity-Document Uploads Temporarily Unavailable:</strong>
-      Identity-document uploads are temporarily unavailable because the required security scanning service is not ready. Please check back later.
     </div>
   {% endif %}
 
@@ -284,13 +277,10 @@
     </fieldset>
 
     <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:18px;">
-      <button type="submit" name="intent" value="save_draft" class="btn btn-outline" style="min-width:160px;">
-        Save Draft
+      <button type="submit" name="intent" value="submit" class="btn" style="min-width:200px;">
+        Submit for Verification
       </button>
-      <button type="submit" name="intent" value="submit" class="btn" style="min-width:200px;" {% if not uploads_enabled or not scanner_ready %}disabled aria-disabled="true"{% endif %}>
-        {% if uploads_enabled and scanner_ready %}Submit for Verification{% else %}Uploads Unavailable{% endif %}
-      </button>
-      <a href="{% url 'overseas_verification_status' %}" class="btn btn-outline">Back to Verification Status</a>
+      <a href="{% url 'citizen_dashboard' %}" class="btn btn-outline">Cancel</a>
     </div>
   </form>
 </div>

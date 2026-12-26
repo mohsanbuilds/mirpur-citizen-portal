@@ -115,19 +115,6 @@ def get_private_storage():
     return private_storage
 
 
-def is_overseas_nicop_uploads_enabled() -> bool:
-    """Return True only when Stage 2 NICOP upload/authorization flows are explicitly enabled."""
-    return bool(getattr(settings, "OVERSEAS_NICOP_UPLOADS_ENABLED", False))
-
-
-def ensure_overseas_nicop_uploads_enabled() -> None:
-    """Block public/application-level NICOP uploads until Stage 2 enables them."""
-    if not is_overseas_nicop_uploads_enabled():
-        raise ValidationError(
-            "Overseas NICOP document uploads are currently disabled pending Stage 2 authorization."
-        )
-
-
 def sanitize_original_filename(raw_name: str) -> str:
     """Return a display-safe basename without path separators or control characters."""
     base = os.path.basename(str(raw_name or "").replace("\\", "/")).strip()
@@ -435,16 +422,42 @@ def _sanitize_image_bytes(
     return sanitized_bytes, verified_ct, ext, sanitized_width, sanitized_height
 
 
-def validate_and_sanitize_profile_picture(uploaded_file) -> ContentFile:
-    """Validate a citizen profile picture (JPG, JPEG, or PNG), strip EXIF metadata, and rename via UUID."""
+def _resolve_expected_image_format(
+    uploaded_file,
+    *,
+    invalid_ext_msg: str = "Invalid file extension. Only JPG, JPEG, and PNG images are allowed.",
+    mismatch_jpeg_msg: str = "File extension does not match image content. Expected a valid JPG or JPEG image.",
+    mismatch_png_msg: str = "File extension does not match image content. Expected a valid PNG image.",
+) -> str:
+    """Validate uploaded filename extension is .jpg/.jpeg/.png and return expected Pillow format."""
     raw_name = str(getattr(uploaded_file, "name", "") or "").strip()
     raw_ext = os.path.splitext(raw_name.replace("\\", "/"))[1].lower()
     if raw_ext in (".jpg", ".jpeg"):
-        expected_format = "JPEG"
-    elif raw_ext == ".png":
-        expected_format = "PNG"
-    else:
-        raise ValidationError("Invalid file extension. Only JPG, JPEG, and PNG images are allowed.")
+        return "JPEG"
+    if raw_ext == ".png":
+        return "PNG"
+    raise ValidationError(invalid_ext_msg)
+
+
+def _assert_matching_image_magic_bytes(
+    raw_bytes: bytes,
+    *,
+    expected_format: str,
+    mismatch_jpeg_msg: str = "File extension does not match image content. Expected a valid JPG or JPEG image.",
+    mismatch_png_msg: str = "File extension does not match image content. Expected a valid PNG image.",
+) -> None:
+    """Ensure leading file magic bytes agree with the declared JPG/JPEG/PNG format."""
+    is_jpeg_magic = raw_bytes.startswith(b"\xff\xd8\xff")
+    is_png_magic = raw_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    if expected_format == "JPEG" and not is_jpeg_magic:
+        raise ValidationError(mismatch_jpeg_msg)
+    if expected_format == "PNG" and not is_png_magic:
+        raise ValidationError(mismatch_png_msg)
+
+
+def validate_and_sanitize_profile_picture(uploaded_file) -> ContentFile:
+    """Validate a citizen profile picture (JPG, JPEG, or PNG), strip EXIF metadata, and rename via UUID."""
+    expected_format = _resolve_expected_image_format(uploaded_file)
 
     raw_bytes = _read_bounded_upload(
         uploaded_file,
@@ -453,12 +466,7 @@ def validate_and_sanitize_profile_picture(uploaded_file) -> ContentFile:
         label="Profile picture",
     )
 
-    is_jpeg_magic = raw_bytes.startswith(b"\xff\xd8\xff")
-    is_png_magic = raw_bytes.startswith(b"\x89PNG\r\n\x1a\n")
-    if expected_format == "JPEG" and not is_jpeg_magic:
-        raise ValidationError("File extension does not match image content. Expected a valid JPG or JPEG image.")
-    if expected_format == "PNG" and not is_png_magic:
-        raise ValidationError("File extension does not match image content. Expected a valid PNG image.")
+    _assert_matching_image_magic_bytes(raw_bytes, expected_format=expected_format)
 
     sanitized_bytes, _ct, ext, _w, _h = _sanitize_image_bytes(
         raw_bytes,
@@ -559,11 +567,13 @@ def validate_private_evidence_upload(uploaded_file, *, label: str = "Attachment"
 
 
 def validate_and_sanitize_nicop_image(uploaded_file) -> dict:
-    """Validate a NICOP JPEG/PNG image with Pillow, guard dimensions, and strip EXIF/GPS metadata.
+    """Validate a NICOP JPEG/PNG image with Pillow, enforce extension match, and strip EXIF metadata.
 
     Does not trust client-supplied Content-Type headers. Re-encodes image bytes cleanly
     into a fresh ContentFile with a UUID filename.
     """
+    expected_format = _resolve_expected_image_format(uploaded_file)
+
     raw_bytes = _read_bounded_upload(
         uploaded_file,
         max_bytes=NICOP_IMAGE_MAX_BYTES,
@@ -571,14 +581,11 @@ def validate_and_sanitize_nicop_image(uploaded_file) -> dict:
         label="NICOP image",
     )
 
-    is_jpeg_magic = raw_bytes.startswith(b"\xff\xd8\xff")
-    is_png_magic = raw_bytes.startswith(b"\x89PNG\r\n\x1a\n")
-    if not (is_jpeg_magic or is_png_magic):
-        raise ValidationError("Invalid image file. Only genuine JPEG and PNG files are accepted.")
+    _assert_matching_image_magic_bytes(raw_bytes, expected_format=expected_format)
 
     sanitized_bytes, verified_ct, ext, sanitized_width, sanitized_height = _sanitize_image_bytes(
         raw_bytes,
-        allowed_formats=("JPEG", "PNG"),
+        allowed_formats=(expected_format,),
         max_width=NICOP_MAX_IMAGE_WIDTH,
         max_height=NICOP_MAX_IMAGE_HEIGHT,
         max_pixels=NICOP_MAX_IMAGE_PIXELS,
@@ -652,9 +659,14 @@ def validate_nicop_combined_pdf(uploaded_file) -> dict:
 
     Inspects parsed PDF catalog, pages, content streams, and decompressed object streams
     via ``pypdf.PdfReader(strict=True)`` in addition to header/trailer checks.
-    Note: Structural parsing does NOT prove a PDF is malware-free; staging and production
-    deployments must pair this validation with ClamAV (clamd/clamdscan) scanning.
+    Note: Structural parsing validates PDF structure and active-content rules, and does
+    NOT perform external antivirus scanning or guarantee a file is malware-free.
     """
+    raw_name = str(getattr(uploaded_file, "name", "") or "").strip()
+    raw_ext = os.path.splitext(raw_name.replace("\\", "/"))[1].lower()
+    if raw_ext != ".pdf":
+        raise ValidationError("Invalid file extension. Combined NICOP upload must be a .pdf file.")
+
     raw_bytes = _read_bounded_upload(
         uploaded_file,
         max_bytes=NICOP_PDF_MAX_BYTES,

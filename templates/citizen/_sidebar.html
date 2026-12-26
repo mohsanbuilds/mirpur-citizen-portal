@@ -28,12 +28,8 @@
       My Profile
     </a>
     <a href="{% url 'overseas' %}"
-      class="sidebar-link {% if request.resolver_match.url_name == 'overseas' %}active{% endif %}">
+      class="sidebar-link {% if request.resolver_match.url_name in 'overseas overseas_verification_status overseas_verification_apply' %}active{% endif %}">
       Overseas Portal
-    </a>
-    <a href="{% url 'overseas_verification_status' %}"
-      class="sidebar-link {% if request.resolver_match.url_name in 'overseas_verification_status overseas_verification_apply' %}active{% endif %}">
-      Overseas Verification
     </a>
     <a href="{% url 'announcements' %}"
       class="sidebar-link {% if request.resolver_match.url_name == 'announcements' %}active{% endif %}">

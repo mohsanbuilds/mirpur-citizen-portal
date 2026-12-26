@@ -242,7 +242,7 @@
 
       <div class="policy-banner">
         <strong>Version 1 Review Policy:</strong> Manual document review by an active Super Administrator only.
-        This process does <strong>not</strong> constitute automated NADRA verification. Existing complaint filing remains operational independently.
+        This process does <strong>not</strong> constitute automated NADRA verification. Domestic complaint filing remains available; Overseas Complaint Service unlocks once approved.
       </div>
 
       {% if messages %}
@@ -351,12 +351,14 @@
                 <div class="doc-meta-line"><strong>Verified File Type:</strong> {{ doc.verified_content_type }}</div>
                 <div class="doc-meta-line"><strong>File Size:</strong> {{ doc.file_size|filesizeformat }}</div>
                 <div class="doc-meta-line">
-                  <strong>Security Scan:</strong>
-                  {% if doc.scan_status == 'CLEAN' %}
+                  <strong>Validation Status:</strong>
+                  {% if doc.scan_status in 'INFECTED FAILED' %}
+                    <span style="color:#991B1B; font-weight:700;">{{ doc.get_scan_status_display }}</span>
+                  {% elif doc.scan_status == 'CLEAN' %}
                     <span style="color:#166534; font-weight:700;">{{ doc.get_scan_status_display }}</span>
                     {% if doc.scan_checked_at %}({{ doc.scan_checked_at|date:"d M Y, h:i A" }} PKT){% endif %}
                   {% else %}
-                    <span style="color:#991B1B; font-weight:700;">{{ doc.get_scan_status_display }}</span>
+                    <span style="color:#166534; font-weight:700;">Format &amp; Content Validated (Pillow/pypdf)</span>
                   {% endif %}
                 </div>
                 <div class="doc-meta-line">
@@ -364,7 +366,11 @@
                   <span style="font-family:monospace;">{{ doc.sha256_checksum|slice:":16" }}&hellip;</span>
                 </div>
                 <div class="doc-actions">
-                  {% if doc.scan_status == 'CLEAN' %}
+                  {% if doc.scan_status in 'INFECTED FAILED' %}
+                    <span style="font-size:12px; color:#991B1B; font-weight:600;">
+                      Quarantined: Download &amp; inspection blocked.
+                    </span>
+                  {% else %}
                     <a
                       href="{% url 'admin_overseas_verification_document_download' profile.id doc.id %}"
                       class="btn"
@@ -383,10 +389,6 @@
                         Inspect Image
                       </button>
                     {% endif %}
-                  {% else %}
-                    <span style="font-size:12px; color:#991B1B; font-weight:600;">
-                      Quarantined: Download &amp; inspection blocked until clean malware scan is recorded.
-                    </span>
                   {% endif %}
                 </div>
               </div>

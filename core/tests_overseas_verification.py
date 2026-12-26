@@ -1,7 +1,6 @@
 import hashlib
 import io
 import smtplib
-import struct
 import tempfile
 import time
 import zipfile
@@ -24,9 +23,7 @@ from PIL.PngImagePlugin import PngInfo
 from pypdf import PdfWriter
 from pypdf.generic import DictionaryObject, NameObject, TextStringObject
 
-from core import antivirus
 from core.admin import OverseasVerificationReviewLogAdmin
-from core.antivirus import AntivirusScanResult, get_antivirus_scanner_status
 from core.email_service import build_public_portal_url
 from core.forms import OVERSEAS_COUNTRY_CHOICES, OverseasNicopApplicationForm
 from core.management.commands.create_paired_backup import create_paired_backup_bundle
@@ -57,8 +54,7 @@ from core.storage import (
     NICOP_IMAGE_MAX_BYTES,
     NICOP_PDF_MAX_BYTES,
     assert_distinct_nicop_checksums,
-    ensure_overseas_nicop_uploads_enabled,
-    is_overseas_nicop_uploads_enabled,
+    compute_sha256_hex,
     open_private_nicop_file,
     resolve_private_nicop_path,
     validate_and_sanitize_nicop_image,
@@ -423,14 +419,10 @@ class Stage1OverseasNicopModelAndStorageTests(TestCase):
         self.assertEqual(pdf_meta["page_count"], 2)
         self.assertEqual(len(pdf_meta["sha256_checksum"]), 64)
 
-        # Uploads remain disabled until Stage 2 enables authorization & endpoints
-        self.assertFalse(settings.OVERSEAS_NICOP_UPLOADS_ENABLED)
-        self.assertFalse(is_overseas_nicop_uploads_enabled())
-        with self.assertRaises(ValidationError):
-            ensure_overseas_nicop_uploads_enabled()
-        with override_settings(OVERSEAS_NICOP_UPLOADS_ENABLED=True):
-            self.assertTrue(is_overseas_nicop_uploads_enabled())
-            ensure_overseas_nicop_uploads_enabled()
+        # ClamAV settings and dependency are completely removed
+        self.assertFalse(hasattr(settings, "OVERSEAS_NICOP_UPLOADS_ENABLED"))
+        self.assertFalse(hasattr(settings, "CLAMAV_HOST"))
+        self.assertFalse((Path(settings.BASE_DIR) / "core" / "antivirus.py").exists())
 
         # Oversized PDF (> 10 MB) fails
         oversized_pdf = SimpleUploadedFile(
@@ -819,13 +811,7 @@ class Stage2CitizenOverseasVerificationTests(TestCase):
         self.assertNotIn("82201-1234567-1", apply_html)
 
     # 2 & 3. Read-only applicant name and account CNIC immutability
-    @override_settings(OVERSEAS_NICOP_UPLOADS_ENABLED=True)
-    @patch("core.views.is_antivirus_scanner_ready", return_value=True)
-    @patch(
-        "core.overseas_verification.assert_clean_upload_bytes",
-        return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-    )
-    def test_readonly_applicant_name_and_account_immutability(self, _mock_scan, _mock_ready):
+    def test_readonly_applicant_name_and_account_immutability(self):
         self._login(self.citizen)
         apply_url = reverse("overseas_verification_apply")
 
@@ -862,16 +848,10 @@ class Stage2CitizenOverseasVerificationTests(TestCase):
 
     # 4 & 5. Country, Other-country, and City validation
     @override_settings(
-        OVERSEAS_NICOP_UPLOADS_ENABLED=True,
         OVERSEAS_NICOP_HOURLY_LIMIT_PER_USER=50,
         OVERSEAS_NICOP_HOURLY_LIMIT_PER_IP=50,
     )
-    @patch("core.views.is_antivirus_scanner_ready", return_value=True)
-    @patch(
-        "core.overseas_verification.assert_clean_upload_bytes",
-        return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-    )
-    def test_country_other_country_and_city_validation(self, _mock_scan, _mock_ready):
+    def test_country_other_country_and_city_validation(self):
         self._login(self.citizen)
         apply_url = reverse("overseas_verification_apply")
 
@@ -914,13 +894,7 @@ class Stage2CitizenOverseasVerificationTests(TestCase):
         self.assertEqual(profile.declared_city, "Dublin")
 
     # 6. NICOP number/account consistency
-    @override_settings(OVERSEAS_NICOP_UPLOADS_ENABLED=True)
-    @patch("core.views.is_antivirus_scanner_ready", return_value=True)
-    @patch(
-        "core.overseas_verification.assert_clean_upload_bytes",
-        return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-    )
-    def test_nicop_number_must_match_authenticated_citizen_cnic(self, _mock_scan, _mock_ready):
+    def test_nicop_number_must_match_authenticated_citizen_cnic(self):
         self._login(self.citizen)
         apply_url = reverse("overseas_verification_apply")
 
@@ -942,16 +916,10 @@ class Stage2CitizenOverseasVerificationTests(TestCase):
 
     # 7, 8, 9. Separate front/back, combined PDF, spoofing & size restrictions
     @override_settings(
-        OVERSEAS_NICOP_UPLOADS_ENABLED=True,
         OVERSEAS_NICOP_HOURLY_LIMIT_PER_USER=50,
         OVERSEAS_NICOP_HOURLY_LIMIT_PER_IP=50,
     )
-    @patch("core.views.is_antivirus_scanner_ready", return_value=True)
-    @patch(
-        "core.overseas_verification.assert_clean_upload_bytes",
-        return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-    )
-    def test_upload_modes_validation_spoofing_and_size_limits(self, _mock_scan, _mock_ready):
+    def test_upload_modes_validation_spoofing_and_size_limits(self):
         self._login(self.citizen)
         apply_url = reverse("overseas_verification_apply")
 
@@ -1070,16 +1038,8 @@ class Stage2CitizenOverseasVerificationTests(TestCase):
         self.assertEqual(doc.verified_content_type, "application/pdf")
 
     # 10 & 11. Duplicate applications & resubmission workflow
-    @override_settings(
-        OVERSEAS_NICOP_UPLOADS_ENABLED=True,
-        OVERSEAS_NICOP_COOLDOWN_SECONDS=0,
-    )
-    @patch("core.views.is_antivirus_scanner_ready", return_value=True)
-    @patch(
-        "core.overseas_verification.assert_clean_upload_bytes",
-        return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-    )
-    def test_duplicate_application_blocking_and_resubmission_rules(self, _mock_scan, _mock_ready):
+    @override_settings(OVERSEAS_NICOP_COOLDOWN_SECONDS=0)
+    def test_duplicate_application_blocking_and_resubmission_rules(self):
         self._login(self.citizen)
         apply_url = reverse("overseas_verification_apply")
         status_url = reverse("overseas_verification_status")
@@ -1149,147 +1109,95 @@ class Stage2CitizenOverseasVerificationTests(TestCase):
         self.assertEqual(profile.documents.filter(is_active=True, submission_round=3).count(), 2)
         self.assertEqual(round2_docs.filter(is_active=True).count(), 0)
 
-    # 12, 13, 14. Antivirus clamd protocol, clean/infected/unavailable, no DEBUG bypass
-    def test_clamd_socket_protocol_clean_infected_and_unavailable_fail_closed(self):
-        class FakeSocket:
-            def __init__(self, reply_bytes: bytes):
-                self.sent = bytearray()
-                self._chunks = [reply_bytes] if reply_bytes else []
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, exc_type, exc, tb):
-                return False
-
-            def sendall(self, data: bytes):
-                self.sent.extend(data)
-
-            def recv(self, _bufsize: int) -> bytes:
-                return self._chunks.pop(0) if self._chunks else b""
-
-        # PING / PONG readiness check
-        ping_sock = FakeSocket(b"PONG\x00")
-        with patch("core.antivirus._open_clamd_socket", return_value=ping_sock):
-            self.assertTrue(antivirus.is_antivirus_scanner_ready())
-        self.assertEqual(bytes(ping_sock.sent), b"zPING\x00")
-
-        # Clean stream
-        clean_sock = FakeSocket(b"stream: OK\x00")
-        with patch("core.antivirus._open_clamd_socket", return_value=clean_sock):
-            res_clean = antivirus.scan_bytes_with_clamd(b"hello-clean")
-        self.assertTrue(res_clean.is_clean)
-        expected_frame = (
-            b"zINSTREAM\x00" + struct.pack("!I", 11) + b"hello-clean" + struct.pack("!I", 0)
-        )
-        self.assertEqual(bytes(clean_sock.sent), expected_frame)
-
-        # Infected stream
-        infected_sock = FakeSocket(b"stream: Eicar-Test-Signature FOUND\x00")
-        with patch("core.antivirus._open_clamd_socket", return_value=infected_sock):
-            res_inf = antivirus.scan_bytes_with_clamd(b"bad-bytes")
-        self.assertEqual(res_inf.status, "INFECTED")
-        self.assertEqual(res_inf.signature, "Eicar-Test-Signature")
-
-        # Unavailable when socket fails — even with DEBUG=True & OVERSEAS_NICOP_UPLOADS_ENABLED=True!
-        with override_settings(DEBUG=True, OVERSEAS_NICOP_UPLOADS_ENABLED=True):
-            with patch("core.antivirus._open_clamd_socket", side_effect=ConnectionRefusedError()):
-                self.assertFalse(antivirus.is_antivirus_scanner_ready())
-                res_unavail = antivirus.scan_bytes_with_clamd(b"payload")
-                self.assertEqual(res_unavail.status, "UNAVAILABLE")
-                with self.assertRaises(antivirus.AntivirusUnavailableError):
-                    antivirus.assert_clean_upload_bytes(b"payload")
-
+    # 12, 13, 14. Invalid/corrupted uploads abort storage & persistence without ClamAV
     @override_settings(
         DEBUG=True,
-        OVERSEAS_NICOP_UPLOADS_ENABLED=True,
         OVERSEAS_NICOP_COOLDOWN_SECONDS=0,
     )
-    def test_infected_and_unavailable_scanner_abort_storage_and_persistence(self):
+    def test_corrupted_and_invalid_uploads_abort_storage_and_persistence(self):
         self._login(self.citizen)
         apply_url = reverse("overseas_verification_apply")
         nicop_dir = Path(settings.PRIVATE_MEDIA_ROOT) / "overseas_nicop_docs"
         files_before = {p for p in nicop_dir.rglob("*") if p.is_file()} if nicop_dir.exists() else set()
 
-        # Infected upload returns 400 and persists ZERO DB records or disk files
-        with (
-            patch("core.views.is_antivirus_scanner_ready", return_value=True),
-            patch(
-                "core.overseas_verification.assert_clean_upload_bytes",
-                side_effect=antivirus.AntivirusScanInfectedError("Infected"),
-            ),
-        ):
-            resp_inf = self.client.post(apply_url, self._valid_front_back_post())
-        self.assertEqual(resp_inf.status_code, 400)
+        # Corrupted image bytes fail validation with zero DB records or disk files
+        resp_bad_img = self.client.post(
+            apply_url,
+            {
+                "nicop_number": "8220112345671",
+                "declared_country": "United Kingdom",
+                "other_country": "",
+                "declared_city": "Birmingham",
+                "submission_mode": OverseasApplicantProfile.SubmissionMode.FRONT_AND_BACK,
+                "nicop_front": SimpleUploadedFile("bad.jpg", b"\xff\xd8\xff\xe0corrupt", content_type="image/jpeg"),
+                "nicop_back": SimpleUploadedFile(
+                    "back.png",
+                    _make_test_png_bytes(color=(30, 80, 140), size=(140, 90)),
+                    content_type="image/png",
+                ),
+            },
+        )
+        self.assertEqual(resp_bad_img.status_code, 200)
+        self.assertIn("nicop_front", resp_bad_img.context["form"].errors)
         self.assertFalse(OverseasApplicantProfile.objects.filter(user=self.citizen).exists())
         self.assertEqual(OverseasVerificationDocument.objects.count(), 0)
-        files_after_inf = {p for p in nicop_dir.rglob("*") if p.is_file()} if nicop_dir.exists() else set()
-        self.assertEqual(files_after_inf, files_before)
+        files_after_img = {p for p in nicop_dir.rglob("*") if p.is_file()} if nicop_dir.exists() else set()
+        self.assertEqual(files_after_img, files_before)
         self.assertTrue(
             OverseasVerificationAttemptLog.objects.filter(
                 user=self.citizen,
-                outcome=OverseasVerificationAttemptLog.Outcome.SCANNER_REJECTED,
+                outcome=OverseasVerificationAttemptLog.Outcome.VALIDATION_FAILED,
             ).exists()
         )
 
-        # Unavailable scanner returns 503 even under DEBUG=True and persists nothing
-        with (
-            patch("core.views.is_antivirus_scanner_ready", return_value=False),
-            patch(
-                "core.overseas_verification.assert_clean_upload_bytes",
-                side_effect=antivirus.AntivirusUnavailableError("Unavailable"),
-            ),
-        ):
-            resp_unavail = self.client.post(apply_url, self._valid_pdf_post())
-        self.assertEqual(resp_unavail.status_code, 503)
+        # Corrupted PDF fails validation and persists nothing
+        resp_bad_pdf = self.client.post(
+            apply_url,
+            {
+                "nicop_number": "8220112345671",
+                "declared_country": "United Kingdom",
+                "other_country": "",
+                "declared_city": "Birmingham",
+                "submission_mode": OverseasApplicantProfile.SubmissionMode.COMBINED_PDF,
+                "combined_pdf": SimpleUploadedFile("bad.pdf", b"%PDF-1.4\ncorrupted-no-eof", content_type="application/pdf"),
+            },
+        )
+        self.assertEqual(resp_bad_pdf.status_code, 200)
+        self.assertIn("combined_pdf", resp_bad_pdf.context["form"].errors)
         self.assertFalse(OverseasApplicantProfile.objects.filter(user=self.citizen).exists())
         self.assertEqual(OverseasVerificationDocument.objects.count(), 0)
-        files_after_unavail = {p for p in nicop_dir.rglob("*") if p.is_file()} if nicop_dir.exists() else set()
-        self.assertEqual(files_after_unavail, files_before)
-        self.assertTrue(
-            OverseasVerificationAttemptLog.objects.filter(
-                user=self.citizen,
-                outcome=OverseasVerificationAttemptLog.Outcome.SCANNER_UNAVAILABLE,
-            ).exists()
-        )
 
-    # 15. Upload feature disabled by default
-    def test_upload_feature_disabled_by_default_blocks_ui_and_submissions(self):
-        self.assertFalse(is_overseas_nicop_uploads_enabled())
+    # 15. Uploads enabled directly without ClamAV or disabled UI warnings
+    def test_uploads_enabled_in_ui_and_submissions_work_without_clamav(self):
         self._login(self.citizen)
 
-        status_html = self.client.get(reverse("overseas_verification_status")).content.decode()
-        self.assertIn("temporarily unavailable", status_html.lower())
+        portal_html = self.client.get(reverse("overseas")).content.decode()
+        self.assertNotIn("Uploads Unavailable", portal_html)
+        self.assertNotIn("security scanning service is not ready", portal_html)
 
         apply_resp = self.client.get(reverse("overseas_verification_apply"))
         self.assertEqual(apply_resp.status_code, 200)
         apply_html = apply_resp.content.decode()
-        self.assertIn("temporarily unavailable", apply_html.lower())
+        self.assertIn("Submit for Verification", apply_html)
+        self.assertNotIn("Uploads Unavailable", apply_html)
 
         post_resp = self.client.post(
             reverse("overseas_verification_apply"),
             self._valid_front_back_post(),
         )
-        self.assertEqual(post_resp.status_code, 503)
-        self.assertFalse(OverseasApplicantProfile.objects.filter(user=self.citizen).exists())
-        self.assertTrue(
-            OverseasVerificationAttemptLog.objects.filter(
-                user=self.citizen,
-                outcome=OverseasVerificationAttemptLog.Outcome.FEATURE_DISABLED,
-            ).exists()
-        )
+        self.assertEqual(post_resp.status_code, 302)
+        profile = OverseasApplicantProfile.objects.get(user=self.citizen)
+        self.assertEqual(profile.status, OverseasApplicantProfile.Status.PENDING_REVIEW)
+        docs = list(profile.documents.filter(is_active=True))
+        self.assertEqual(len(docs), 2)
+        # No ClamAV ran, so scan_status MUST NOT falsely claim CLEAN
+        for doc in docs:
+            self.assertEqual(doc.scan_status, OverseasVerificationDocument.ScanStatus.PENDING)
+            self.assertIsNone(doc.scan_checked_at)
 
     # 16, 17, 18. Private storage isolation, unauthorized download isolation, audit logging
-    @override_settings(
-        OVERSEAS_NICOP_UPLOADS_ENABLED=True,
-        OVERSEAS_NICOP_COOLDOWN_SECONDS=0,
-    )
-    @patch("core.views.is_antivirus_scanner_ready", return_value=True)
-    @patch(
-        "core.overseas_verification.assert_clean_upload_bytes",
-        return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-    )
-    def test_private_storage_isolation_authorization_and_audit_log(self, _mock_scan, _mock_ready):
+    @override_settings(OVERSEAS_NICOP_COOLDOWN_SECONDS=0)
+    def test_private_storage_isolation_authorization_and_audit_log(self):
         self._login(self.citizen)
         resp = self.client.post(
             reverse("overseas_verification_apply"),
@@ -1374,20 +1282,12 @@ class Stage2CitizenOverseasVerificationTests(TestCase):
         self.assertNotIn("8220112345671", status_html)
 
     # Atomic rollback removes newly written files if DB commit fails
-    @override_settings(
-        OVERSEAS_NICOP_UPLOADS_ENABLED=True,
-        OVERSEAS_NICOP_COOLDOWN_SECONDS=0,
-    )
-    @patch("core.views.is_antivirus_scanner_ready", return_value=True)
-    @patch(
-        "core.overseas_verification.assert_clean_upload_bytes",
-        return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-    )
+    @override_settings(OVERSEAS_NICOP_COOLDOWN_SECONDS=0)
     @patch(
         "core.overseas_verification.OverseasVerificationReviewLog.objects.create",
         side_effect=RuntimeError("Simulated DB audit failure"),
     )
-    def test_atomic_rollback_deletes_written_private_files(self, _mock_log, _mock_scan, _mock_ready):
+    def test_atomic_rollback_deletes_written_private_files(self, _mock_log):
         self._login(self.citizen)
         nicop_dir = Path(settings.PRIVATE_MEDIA_ROOT) / "overseas_nicop_docs"
         files_before = {p for p in nicop_dir.rglob("*") if p.is_file()} if nicop_dir.exists() else set()
@@ -1403,16 +1303,10 @@ class Stage2CitizenOverseasVerificationTests(TestCase):
 
     # CSRF & DB-backed rate limiting
     @override_settings(
-        OVERSEAS_NICOP_UPLOADS_ENABLED=True,
         OVERSEAS_NICOP_COOLDOWN_SECONDS=30,
         OVERSEAS_NICOP_HOURLY_LIMIT_PER_USER=10,
     )
-    @patch("core.views.is_antivirus_scanner_ready", return_value=True)
-    @patch(
-        "core.overseas_verification.assert_clean_upload_bytes",
-        return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-    )
-    def test_csrf_protection_and_database_rate_limiting(self, _mock_scan, _mock_ready):
+    def test_csrf_protection_and_database_rate_limiting(self):
         csrf_client = Client(enforce_csrf_checks=True)
         self._login(self.citizen, csrf_client)
         csrf_resp = csrf_client.post(
@@ -1421,12 +1315,12 @@ class Stage2CitizenOverseasVerificationTests(TestCase):
         )
         self.assertEqual(csrf_resp.status_code, 403)
 
-        # Cooldown triggered after SCANNER_REJECTED/SUBMITTED blocks immediate retry with 429
+        # Cooldown triggered after a recent submission attempt blocks immediate retry with 429
         self._login(self.citizen)
         OverseasVerificationAttemptLog.objects.create(
             user=self.citizen,
             ip_address="127.0.0.1",
-            outcome=OverseasVerificationAttemptLog.Outcome.SCANNER_REJECTED,
+            outcome=OverseasVerificationAttemptLog.Outcome.SUBMITTED,
         )
         rate_resp = self.client.post(
             reverse("overseas_verification_apply"),
@@ -1455,11 +1349,13 @@ class Stage2CitizenOverseasVerificationTests(TestCase):
             )
         self.assertEqual(hourly_resp.status_code, 429)
 
-    # 19 & 20. Normal complaint & Overseas complaint non-regression regardless of verification status
+    # 19 & 20. Domestic complaints stay open regardless of overseas verification status;
+    # Overseas complaints require APPROVED (VERIFIED) overseas verification (Phase O-1)
     def test_existing_normal_and_overseas_complaints_remain_operational_regardless_of_status(self):
         self._login(self.citizen)
 
-        # Citizen has NO OverseasApplicantProfile (Not Submitted) -> can file both normal and overseas complaints
+        # Citizen has NO OverseasApplicantProfile (Not Submitted) -> domestic complaint succeeds,
+        # while forged overseas complaint POST is rejected with 403.
         normal_resp = self.client.post(
             reverse("complaint"),
             {
@@ -1480,8 +1376,28 @@ class Stage2CitizenOverseasVerificationTests(TestCase):
             self.client.get(f"/track/?ref={c_normal.reference_no}").status_code, 200
         )
 
-        # Now create a REJECTED verification profile and verify Overseas Complaint Portal remains operational
-        OverseasApplicantProfile.objects.create(
+        overseas_payload = {
+            "nicop_passport_no": "82201-1234567-1",
+            "country": "United Kingdom",
+            "other_country": "",
+            "city": "Bradford",
+            "international_phone": "+44 7700 900123",
+            "contact_email": "usman.overseas@example.com",
+            "ac": str(self.ac_mirpur.id),
+            "tehsil_ref": str(self.tehsil_mirpur.id),
+            "location": "Chaksawari Road, Mirpur",
+            "category_ref": str(self.category.id),
+            "other_category_specification": "",
+            "subject": "Gated overseas complaint check",
+            "description": "Urgent property mutation inquiry for overseas citizen.",
+            "confirmation": "on",
+        }
+        blocked_unsubmitted = self.client.post(reverse("overseas"), overseas_payload)
+        self.assertEqual(blocked_unsubmitted.status_code, 403)
+        self.assertFalse(Complaint.objects.filter(subject="Gated overseas complaint check").exists())
+
+        # REJECTED verification profile -> domestic still works, overseas still blocked (403)
+        profile = OverseasApplicantProfile.objects.create(
             user=self.citizen,
             status=OverseasApplicantProfile.Status.REJECTED,
             declared_country="United Kingdom",
@@ -1489,30 +1405,18 @@ class Stage2CitizenOverseasVerificationTests(TestCase):
             submission_mode=OverseasApplicantProfile.SubmissionMode.FRONT_AND_BACK,
             public_rejection_reason="Blurry card.",
         )
+        blocked_rejected = self.client.post(reverse("overseas"), overseas_payload)
+        self.assertEqual(blocked_rejected.status_code, 403)
+        self.assertFalse(Complaint.objects.filter(subject="Gated overseas complaint check").exists())
 
-        overseas_resp = self.client.post(
-            reverse("overseas"),
-            {
-                "nicop_passport_no": "82201-1234567-1",
-                "country": "United Kingdom",
-                "other_country": "",
-                "city": "Bradford",
-                "international_phone": "+44 7700 900123",
-                "contact_email": "usman.overseas@example.com",
-                "ac": str(self.ac_mirpur.id),
-                "tehsil_ref": str(self.tehsil_mirpur.id),
-                "location": "Chaksawari Road, Mirpur",
-                "category_ref": str(self.category.id),
-                "other_category_specification": "",
-                "subject": "Overseas complaint despite rejected NICOP verification",
-                "description": "Urgent property mutation inquiry for overseas citizen.",
-                "confirmation": "on",
-            },
-        )
+        # Once approved (VERIFIED), overseas complaint submission unlocks cleanly
+        profile.status = OverseasApplicantProfile.Status.VERIFIED
+        profile.reviewed_at = timezone.now()
+        profile.save(update_fields=["status", "reviewed_at", "updated_at"])
+
+        overseas_resp = self.client.post(reverse("overseas"), overseas_payload)
         self.assertEqual(overseas_resp.status_code, 302)
-        c_overseas = Complaint.objects.get(
-            subject="Overseas complaint despite rejected NICOP verification"
-        )
+        c_overseas = Complaint.objects.get(subject="Gated overseas complaint check")
         self.assertEqual(c_overseas.submission_channel, Complaint.SubmissionChannel.OVERSEAS)
         self.assertTrue(OverseasComplaintDetails.objects.filter(complaint=c_overseas).exists())
         self.assertEqual(
@@ -1642,7 +1546,7 @@ class Stage3SuperAdminOverseasVerificationTests(TestCase):
             if scan_status == OverseasVerificationDocument.ScanStatus.CLEAN
             else None
         )
-        scan_eng = "clamav-clamd-tcp" if scan_ts else ""
+        scan_eng = "validation-only" if scan_ts else ""
         scan_det = "OK" if scan_ts else "pending"
         profile = OverseasApplicantProfile.objects.create(
             user=owner,
@@ -2067,14 +1971,7 @@ class Stage3SuperAdminOverseasVerificationTests(TestCase):
         self.assertNotIn("8220112345671", cit_html)
 
         # Citizen resubmits -> returns to PENDING_REVIEW
-        with (
-            override_settings(OVERSEAS_NICOP_UPLOADS_ENABLED=True, OVERSEAS_NICOP_COOLDOWN_SECONDS=0),
-            patch("core.views.is_antivirus_scanner_ready", return_value=True),
-            patch(
-                "core.overseas_verification.assert_clean_upload_bytes",
-                return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-            ),
-        ):
+        with override_settings(OVERSEAS_NICOP_COOLDOWN_SECONDS=0):
             pdf_file = SimpleUploadedFile(
                 "clear_both_sides.pdf",
                 _make_minimal_pdf_bytes(pages=2),
@@ -2122,14 +2019,7 @@ class Stage3SuperAdminOverseasVerificationTests(TestCase):
 
         # Citizen resubmits after rejection -> Stage 4 sends Resubmitted email
         mail.outbox.clear()
-        with (
-            override_settings(OVERSEAS_NICOP_UPLOADS_ENABLED=True, OVERSEAS_NICOP_COOLDOWN_SECONDS=0),
-            patch("core.views.is_antivirus_scanner_ready", return_value=True),
-            patch(
-                "core.overseas_verification.assert_clean_upload_bytes",
-                return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-            ),
-        ):
+        with override_settings(OVERSEAS_NICOP_COOLDOWN_SECONDS=0):
             resub_resp2 = citizen_client.post(
                 reverse("overseas_verification_apply"),
                 {
@@ -2311,7 +2201,7 @@ class Stage3SuperAdminOverseasVerificationTests(TestCase):
 
     # 26 & 27. Existing normal and overseas complaints remain operational regardless of verification state
     def test_complaints_unaffected_and_upload_flag_remains_disabled_by_default(self):
-        self.assertFalse(is_overseas_nicop_uploads_enabled())
+        self.assertFalse(hasattr(settings, "OVERSEAS_NICOP_UPLOADS_ENABLED"))
         profile, _ = self._create_profile_with_docs(citizen=self.citizen)
 
         # Approve NICOP profile cleanly
@@ -2460,15 +2350,7 @@ class Stage4OverseasVerificationNotificationTests(TestCase):
                     content_type="image/png",
                 ),
             }
-        with (
-            override_settings(OVERSEAS_NICOP_UPLOADS_ENABLED=True),
-            patch("core.views.is_antivirus_scanner_ready", return_value=True),
-            patch(
-                "core.overseas_verification.assert_clean_upload_bytes",
-                return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-            ),
-        ):
-            return citizen_client.post(reverse("overseas_verification_apply"), payload)
+        return citizen_client.post(reverse("overseas_verification_apply"), payload)
 
     def _assert_email_privacy(self, msg, profile, *, forbidden_secrets=()):
         html_alt = next((alt[0] for alt in msg.alternatives if alt[1] == "text/html"), "")
@@ -2478,40 +2360,45 @@ class Stage4OverseasVerificationNotificationTests(TestCase):
         self.assertIn("Government of Azad Jammu & Kashmir", msg.body + html_alt.replace("&amp;", "&"))
         self.assertIn("Mirpur Citizen Portal", combined)
         self.assertIn(profile.application_ref, combined)
-        self.assertIn("/overseas/verification/", combined)
+        self.assertIn("/overseas/", combined)
         self.assertNotIn("8220112345671", combined)
         self.assertNotIn("82201-1234567-1", combined)
         self.assertNotIn("overseas_nicop_docs/", combined)
         self.assertNotIn("/protected-files/", combined)
         self.assertNotIn("/document/", combined)
+        lowered = combined.lower()
+        self.assertNotIn("super admin", lowered)
+        self.assertNotIn("superadmin", lowered)
+        self.assertIn("relevant verification authority", lowered)
         for secret in forbidden_secrets:
             self.assertNotIn(secret, combined)
         return html_alt
 
     # 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14
     def test_all_notification_lifecycle_events_privacy_and_under_review_exclusion(self):
-        # Create an overseas complaint with a DIFFERENT unverified alternative contact email first
+        # Historical overseas complaint with an unverified alternative contact email on record
         cit_client = self._login(self.citizen, Client())
-        comp_resp = cit_client.post(
-            reverse("overseas"),
-            {
-                "nicop_passport_no": "82201-1234567-1",
-                "country": "United Kingdom",
-                "other_country": "",
-                "city": "Birmingham",
-                "international_phone": "+44 7700 900111",
-                "contact_email": "alt.unverified.overseas@example.com",
-                "ac": str(self.ac_mirpur.id),
-                "tehsil_ref": str(self.tehsil_mirpur.id),
-                "location": "Mirpur",
-                "category_ref": str(self.category.id),
-                "other_category_specification": "",
-                "subject": "Pre-verification overseas complaint",
-                "description": "Overseas property matter.",
-                "confirmation": "on",
-            },
+        hist_complaint = Complaint.objects.create(
+            citizen=self.citizen,
+            submission_channel=Complaint.SubmissionChannel.OVERSEAS,
+            ac=self.ac_mirpur,
+            tehsil_ref=self.tehsil_mirpur,
+            tehsil=self.tehsil_mirpur.name,
+            category_ref=self.category,
+            category=self.category.name,
+            location="Mirpur",
+            subject="Historical overseas complaint record",
+            description="Overseas property matter.",
         )
-        self.assertEqual(comp_resp.status_code, 302)
+        OverseasComplaintDetails.objects.create(
+            complaint=hist_complaint,
+            applicant_name=self.citizen.full_name,
+            nicop_passport_no="82201-1234567-1",
+            country="United Kingdom",
+            city="Birmingham",
+            international_phone="+44 7700 900111",
+            contact_email="alt.unverified.overseas@example.com",
+        )
         mail.outbox.clear()
 
         # 1 & 7 & 9. Submit -> APPLICATION_SUBMITTED goes ONLY to registered verified account email
@@ -2525,7 +2412,7 @@ class Stage4OverseasVerificationNotificationTests(TestCase):
         self.assertIn("deputycommissionermirpur@gmail.com", sub_mail.from_email)
         self.assertIn("Faisal Mahmood Raja", sub_mail.body)
         self.assertIn("Pending Review", sub_mail.body)
-        self.assertIn("http://127.0.0.1:8000/overseas/verification/", sub_mail.body)
+        self.assertIn("http://127.0.0.1:8000/overseas/", sub_mail.body)
         self._assert_email_privacy(sub_mail, profile)
         self.assertTrue(
             profile.review_logs.filter(action=OverseasVerificationReviewLog.Action.NOTIFICATION_SENT).exists()
@@ -2584,8 +2471,13 @@ class Stage4OverseasVerificationNotificationTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         rej_mail = mail.outbox[0]
         self.assertEqual(rej_mail.to, ["faisal.registered@example.com"])
+        self.assertEqual(
+            rej_mail.subject,
+            "Overseas Identity Verification Requires Correction \u2013 Mirpur Citizen Portal",
+        )
         self.assertIn("Uploaded PDF appears cropped near signature box.", rej_mail.body)
         self.assertIn("resubmit", rej_mail.body.lower())
+        self.assertIn("http://127.0.0.1:8000/overseas/", rej_mail.body)
         self._assert_email_privacy(rej_mail, profile, forbidden_secrets=("INTERNAL_REJECT_SECRET_789",))
 
         # Citizen resubmits -> Super Admin approves -> 4. APPLICATION_APPROVED
@@ -2599,7 +2491,13 @@ class Stage4OverseasVerificationNotificationTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         app_mail = mail.outbox[0]
         self.assertEqual(app_mail.to, ["faisal.registered@example.com"])
-        self.assertIn("Verified", app_mail.body)
+        self.assertEqual(
+            app_mail.subject,
+            "Overseas Identity Verification Approved \u2013 Mirpur Citizen Portal",
+        )
+        self.assertIn("Approved", app_mail.body)
+        self.assertIn("Overseas Complaint Service", app_mail.body)
+        self.assertIn("http://127.0.0.1:8000/overseas/", app_mail.body)
         self.assertIn("manual", app_mail.body.lower())
         self.assertIn("not", app_mail.body.lower())
         self.assertIn("NADRA", app_mail.body)
@@ -2667,7 +2565,7 @@ class Stage4OverseasVerificationNotificationTests(TestCase):
             cit_client = self._login(self.citizen, Client())
             self._submit_nicop_via_view(cit_client, mode="COMBINED_PDF")
             self.assertEqual(len(mail.outbox), 1)
-            self.assertIn("http://127.0.0.1:8000/overseas/verification/", mail.outbox[0].body)
+            self.assertIn("http://127.0.0.1:8000/overseas/", mail.outbox[0].body)
 
         # Production HTTPS URL generation
         mail.outbox.clear()
@@ -2682,7 +2580,7 @@ class Stage4OverseasVerificationNotificationTests(TestCase):
                 profile_id=self.citizen.overseas_profile.id,
             )
             self.assertEqual(len(mail.outbox), 1)
-            self.assertIn("https://portal.mirpur.gov.example/overseas/verification/", mail.outbox[0].body)
+            self.assertIn("https://portal.mirpur.gov.example/overseas/", mail.outbox[0].body)
             self.assertNotIn("http://127.0.0.1", mail.outbox[0].body)
 
         # Misconfigured non-HTTPS base URL in production records failure without breaking rejection
@@ -2863,7 +2761,16 @@ class Stage4OverseasVerificationNotificationTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["signup.stage4@example.com"])
 
-        # 26 & 27. Citizen files overseas complaint with alt email -> password reset still uses registered email ONLY
+        # 26 & 27. Approved overseas citizen files complaint with alt email -> password reset still uses registered email ONLY
+        OverseasApplicantProfile.objects.create(
+            user=self.citizen,
+            status=OverseasApplicantProfile.Status.VERIFIED,
+            declared_country="United Kingdom",
+            declared_city="Birmingham",
+            submission_mode=OverseasApplicantProfile.SubmissionMode.COMBINED_PDF,
+            reviewed_by=self.super_admin,
+            reviewed_at=timezone.now(),
+        )
         mail.outbox.clear()
         cit_client = self._login(self.citizen, Client())
         ovs_resp = cit_client.post(
@@ -2999,36 +2906,28 @@ class Stage5DraftCombinedImageAndScanGuardTests(TestCase):
             409,
         )
 
-        # Upload ONLY front side into saved draft when scanner is enabled & ready
+        # Upload ONLY front side into saved draft directly without ClamAV
         front_file = SimpleUploadedFile(
             "draft_front.jpg",
             _make_test_jpeg_bytes(color=(25, 110, 65), size=(160, 100)),
             content_type="image/jpeg",
         )
-        with (
-            override_settings(OVERSEAS_NICOP_UPLOADS_ENABLED=True),
-            patch("core.views.is_antivirus_scanner_ready", return_value=True),
-            patch(
-                "core.overseas_verification.assert_clean_upload_bytes",
-                return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-            ),
-        ):
-            r_front = c1.post(
-                apply_url,
-                {
-                    "intent": "save_draft",
-                    "declared_country": "United Kingdom",
-                    "declared_city": "Luton",
-                    "submission_mode": OverseasApplicantProfile.SubmissionMode.FRONT_AND_BACK,
-                    "nicop_front": front_file,
-                },
-            )
+        r_front = c1.post(
+            apply_url,
+            {
+                "intent": "save_draft",
+                "declared_country": "United Kingdom",
+                "declared_city": "Luton",
+                "submission_mode": OverseasApplicantProfile.SubmissionMode.FRONT_AND_BACK,
+                "nicop_front": front_file,
+            },
+        )
         self.assertRedirects(r_front, apply_url)
         front_doc = profile.documents.get(
             document_side=OverseasVerificationDocument.DocumentSide.FRONT, is_active=True
         )
-        self.assertEqual(front_doc.scan_status, OverseasVerificationDocument.ScanStatus.CLEAN)
-        self.assertIsNotNone(front_doc.scan_checked_at)
+        self.assertEqual(front_doc.scan_status, OverseasVerificationDocument.ScanStatus.PENDING)
+        self.assertIsNone(front_doc.scan_checked_at)
 
         # Log out completely, then log back in with a fresh Client session
         c1.logout()
@@ -3040,7 +2939,7 @@ class Stage5DraftCombinedImageAndScanGuardTests(TestCase):
         self.assertIn("Draft", status_html)
         self.assertIn("Last Saved", status_html)
         self.assertIn("draft_front.jpg", status_html)
-        self.assertIn("Passed Security Scan", status_html)
+        self.assertIn("Format &amp; Content Validated", status_html)
         self.assertEqual(OverseasApplicantProfile.objects.filter(user=self.citizen).count(), 1)
 
         apply_html = c2.get(apply_url).content.decode()
@@ -3048,20 +2947,16 @@ class Stage5DraftCombinedImageAndScanGuardTests(TestCase):
         self.assertIn("draft_front.jpg", apply_html)
 
         # Failed replacement (spoofed file) MUST leave existing draft_front.jpg active and intact!
-        with (
-            override_settings(OVERSEAS_NICOP_UPLOADS_ENABLED=True),
-            patch("core.views.is_antivirus_scanner_ready", return_value=True),
-        ):
-            r_bad_replace = c2.post(
-                apply_url,
-                {
-                    "intent": "save_draft",
-                    "declared_country": "United Kingdom",
-                    "declared_city": "Luton",
-                    "submission_mode": OverseasApplicantProfile.SubmissionMode.FRONT_AND_BACK,
-                    "nicop_front": SimpleUploadedFile("bad.jpg", b"not-an-image", content_type="image/jpeg"),
-                },
-            )
+        r_bad_replace = c2.post(
+            apply_url,
+            {
+                "intent": "save_draft",
+                "declared_country": "United Kingdom",
+                "declared_city": "Luton",
+                "submission_mode": OverseasApplicantProfile.SubmissionMode.FRONT_AND_BACK,
+                "nicop_front": SimpleUploadedFile("bad.jpg", b"not-an-image", content_type="image/jpeg"),
+            },
+        )
         self.assertEqual(r_bad_replace.status_code, 200)
         front_doc.refresh_from_db()
         self.assertTrue(front_doc.is_active)
@@ -3072,25 +2967,17 @@ class Stage5DraftCombinedImageAndScanGuardTests(TestCase):
             _make_test_png_bytes(color=(45, 75, 160), size=(160, 100)),
             content_type="image/png",
         )
-        with (
-            override_settings(OVERSEAS_NICOP_UPLOADS_ENABLED=True),
-            patch("core.views.is_antivirus_scanner_ready", return_value=True),
-            patch(
-                "core.overseas_verification.assert_clean_upload_bytes",
-                return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-            ),
-        ):
-            r_submit = c2.post(
-                apply_url,
-                {
-                    "intent": "submit",
-                    "nicop_number": "82201-1234567-1",
-                    "declared_country": "United Kingdom",
-                    "declared_city": "Luton",
-                    "submission_mode": OverseasApplicantProfile.SubmissionMode.FRONT_AND_BACK,
-                    "nicop_back": back_file,
-                },
-            )
+        r_submit = c2.post(
+            apply_url,
+            {
+                "intent": "submit",
+                "nicop_number": "82201-1234567-1",
+                "declared_country": "United Kingdom",
+                "declared_city": "Luton",
+                "submission_mode": OverseasApplicantProfile.SubmissionMode.FRONT_AND_BACK,
+                "nicop_back": back_file,
+            },
+        )
         self.assertRedirects(r_submit, status_url)
         profile.refresh_from_db()
         self.assertEqual(profile.status, OverseasApplicantProfile.Status.PENDING_REVIEW)
@@ -3118,25 +3005,17 @@ class Stage5DraftCombinedImageAndScanGuardTests(TestCase):
             _make_test_jpeg_bytes(color=(80, 130, 75), size=(180, 110)),
             content_type="image/jpeg",
         )
-        with (
-            override_settings(OVERSEAS_NICOP_UPLOADS_ENABLED=True),
-            patch("core.views.is_antivirus_scanner_ready", return_value=True),
-            patch(
-                "core.overseas_verification.assert_clean_upload_bytes",
-                return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-            ),
-        ):
-            r_resub = c2.post(
-                apply_url,
-                {
-                    "intent": "submit",
-                    "nicop_number": "8220112345671",
-                    "declared_country": "United Kingdom",
-                    "declared_city": "Luton",
-                    "submission_mode": OverseasApplicantProfile.SubmissionMode.FRONT_AND_BACK,
-                    "nicop_front": replacement_front,
-                },
-            )
+        r_resub = c2.post(
+            apply_url,
+            {
+                "intent": "submit",
+                "nicop_number": "8220112345671",
+                "declared_country": "United Kingdom",
+                "declared_city": "Luton",
+                "submission_mode": OverseasApplicantProfile.SubmissionMode.FRONT_AND_BACK,
+                "nicop_front": replacement_front,
+            },
+        )
         self.assertRedirects(r_resub, status_url)
         front_doc.refresh_from_db()
         self.assertFalse(front_doc.is_active)
@@ -3151,16 +3030,10 @@ class Stage5DraftCombinedImageAndScanGuardTests(TestCase):
 
     # 3, 4, 8, 9. Option B Combined Image & Option C Combined PDF, rejecting unsupported/oversized & mixed modes
     @override_settings(
-        OVERSEAS_NICOP_UPLOADS_ENABLED=True,
         OVERSEAS_NICOP_HOURLY_LIMIT_PER_USER=50,
         OVERSEAS_NICOP_HOURLY_LIMIT_PER_IP=50,
     )
-    @patch("core.views.is_antivirus_scanner_ready", return_value=True)
-    @patch(
-        "core.overseas_verification.assert_clean_upload_bytes",
-        return_value=AntivirusScanResult(status="CLEAN", detail="OK"),
-    )
-    def test_combined_image_option_and_validation_across_all_three_options(self, _mock_scan, _mock_ready):
+    def test_combined_image_option_and_validation_across_all_three_options(self):
         c = self._login(self.citizen, Client())
         apply_url = reverse("overseas_verification_apply")
 
@@ -3241,7 +3114,7 @@ class Stage5DraftCombinedImageAndScanGuardTests(TestCase):
         self.assertEqual(profile.submission_mode, OverseasApplicantProfile.SubmissionMode.COMBINED_IMAGE)
         comb_doc = profile.documents.get(is_active=True)
         self.assertEqual(comb_doc.document_side, OverseasVerificationDocument.DocumentSide.COMBINED_IMAGE)
-        self.assertEqual(comb_doc.scan_status, OverseasVerificationDocument.ScanStatus.CLEAN)
+        self.assertEqual(comb_doc.scan_status, OverseasVerificationDocument.ScanStatus.PENDING)
         self.assertEqual(comb_doc.verified_content_type, "image/png")
 
         # Super Admin inspects combined image and approves
@@ -3282,16 +3155,10 @@ class Stage5DraftCombinedImageAndScanGuardTests(TestCase):
         p2 = OverseasApplicantProfile.objects.get(user=self.other_citizen)
         doc2 = p2.documents.get(is_active=True)
         self.assertEqual(doc2.document_side, OverseasVerificationDocument.DocumentSide.COMBINED_PDF)
-        self.assertEqual(doc2.scan_status, OverseasVerificationDocument.ScanStatus.CLEAN)
+        self.assertEqual(doc2.scan_status, OverseasVerificationDocument.ScanStatus.PENDING)
 
-    # 10 & 11. Real scanner diagnostic fail-closed + blocking review/approval/download of unscanned/failed documents
-    def test_unscanned_or_failed_scan_documents_are_quarantined_and_block_approval(self):
-        # Diagnostic status fails closed when clamd is unavailable even under DEBUG=True
-        with override_settings(DEBUG=True):
-            status_diag = get_antivirus_scanner_status()
-            self.assertFalse(status_diag["uploads_enabled"])
-            self.assertFalse(status_diag["ready"])
-
+    # 10 & 11. Content-validated documents (without ClamAV) approve & download cleanly, while INFECTED/FAILED remain quarantined
+    def test_content_validated_docs_review_and_legacy_quarantine_enforcement(self):
         profile = OverseasApplicantProfile.objects.create(
             user=self.citizen,
             status=OverseasApplicantProfile.Status.PENDING_REVIEW,
@@ -3301,11 +3168,11 @@ class Stage5DraftCombinedImageAndScanGuardTests(TestCase):
         )
         pdf_meta = validate_nicop_combined_pdf(
             SimpleUploadedFile(
-                "unscanned.pdf", _make_minimal_pdf_bytes(pages=1), content_type="application/pdf"
+                "validated.pdf", _make_minimal_pdf_bytes(pages=1), content_type="application/pdf"
             )
         )
-        # Default model scan_status MUST be PENDING (never automatically CLEAN!)
-        unscanned_doc = OverseasVerificationDocument.objects.create(
+        # Without ClamAV, new documents default to PENDING (never falsely claiming CLEAN)
+        validated_doc = OverseasVerificationDocument.objects.create(
             profile=profile,
             submission_round=1,
             document_side=OverseasVerificationDocument.DocumentSide.COMBINED_PDF,
@@ -3316,84 +3183,107 @@ class Stage5DraftCombinedImageAndScanGuardTests(TestCase):
             sha256_checksum=pdf_meta["sha256_checksum"],
             is_active=True,
         )
-        self.assertEqual(unscanned_doc.scan_status, OverseasVerificationDocument.ScanStatus.PENDING)
-        self.assertIsNone(unscanned_doc.scan_checked_at)
+        self.assertEqual(validated_doc.scan_status, OverseasVerificationDocument.ScanStatus.PENDING)
+        self.assertIsNone(validated_doc.scan_checked_at)
 
         sa = self._login(self.super_admin, Client())
         cit = self._login(self.citizen, Client())
 
-        # Super Admin detail flags pending scan and disables Approve button
+        # Super Admin detail displays honest Format & Content Validated label and enabled Download + Approve controls
         detail_html = sa.get(
             reverse("admin_overseas_verification_detail", kwargs={"profile_id": profile.id})
         ).content.decode()
-        self.assertIn("Pending Security Scan", detail_html)
-        self.assertIn("Quarantined", detail_html)
-        self.assertIn("disabled aria-disabled=\"true\"", detail_html)
+        self.assertIn("Format &amp; Content Validated (Pillow/pypdf)", detail_html)
+        self.assertNotIn("Passed Security Scan", detail_html)
+        self.assertNotIn("Quarantined: Download", detail_html)
 
-        # Approval is strictly rejected with 409 while PENDING or FAILED
-        approve_url = reverse("admin_overseas_verification_approve", kwargs={"profile_id": profile.id})
-        self.assertEqual(sa.post(approve_url, {}).status_code, 409)
-
-        # Quarantined download blocked for both Super Admin and citizen (409)
+        # Downloads work cleanly for owner citizen and Super Admin
         sa_dl_url = reverse(
             "admin_overseas_verification_document_download",
-            kwargs={"profile_id": profile.id, "doc_id": unscanned_doc.id},
+            kwargs={"profile_id": profile.id, "doc_id": validated_doc.id},
         )
         cit_dl_url = reverse(
             "overseas_verification_document_download",
-            kwargs={"doc_id": unscanned_doc.id},
+            kwargs={"doc_id": validated_doc.id},
         )
-        self.assertEqual(sa.get(sa_dl_url).status_code, 409)
-        self.assertEqual(cit.get(cit_dl_url).status_code, 409)
+        self.assertEqual(sa.get(sa_dl_url).status_code, 200)
+        self.assertEqual(cit.get(cit_dl_url).status_code, 200)
 
-        # Even if scan_status is FAILED or INFECTED, approval and download remain blocked
+        # Explicit INFECTED/FAILED records still enforce quarantine on download & approval
+        approve_url = reverse("admin_overseas_verification_approve", kwargs={"profile_id": profile.id})
         for bad_scan_status in (
             OverseasVerificationDocument.ScanStatus.FAILED,
             OverseasVerificationDocument.ScanStatus.INFECTED,
         ):
-            unscanned_doc.scan_status = bad_scan_status
-            unscanned_doc.scan_checked_at = timezone.now()
-            unscanned_doc.save(update_fields=["scan_status", "scan_checked_at"])
+            validated_doc.scan_status = bad_scan_status
+            validated_doc.scan_checked_at = timezone.now()
+            validated_doc.save(update_fields=["scan_status", "scan_checked_at"])
             self.assertEqual(sa.post(approve_url, {}).status_code, 409)
             self.assertEqual(sa.get(sa_dl_url).status_code, 409)
+            self.assertEqual(cit.get(cit_dl_url).status_code, 409)
             profile.refresh_from_db()
             self.assertEqual(profile.status, OverseasApplicantProfile.Status.PENDING_REVIEW)
 
-    # 16. Account vs NICOP clarity on Overseas Complaint Portal + paired backup bundle test
+        # Restoring PENDING (normal content-validated state without antivirus) permits Super Admin approval
+        validated_doc.scan_status = OverseasVerificationDocument.ScanStatus.PENDING
+        validated_doc.scan_checked_at = None
+        validated_doc.save(update_fields=["scan_status", "scan_checked_at"])
+        self.assertEqual(sa.post(approve_url, {}).status_code, 302)
+        profile.refresh_from_db()
+        self.assertEqual(profile.status, OverseasApplicantProfile.Status.VERIFIED)
+
+    # 16. Unified portal state gating for draft vs verified citizen + paired backup bundle test
     def test_overseas_complaint_account_distinction_notice_and_paired_backup_bundle(self):
         c = self._login(self.citizen, Client())
-        overseas_html = c.get(reverse("overseas")).content.decode()
-        self.assertIn("Citizen Account Confirmed:", overseas_html)
-        self.assertIn("does not mean your Overseas NICOP verification has been approved.", overseas_html)
 
-        # Verify complaint filing works even while citizen only has a DRAFT NICOP profile
-        OverseasApplicantProfile.objects.create(
+        # Create a DRAFT NICOP profile -> /overseas/ displays State A verification prompt,
+        # hides complaint form, and blocks forged overseas complaint POST with 403.
+        profile = OverseasApplicantProfile.objects.create(
             user=self.citizen,
             status=OverseasApplicantProfile.Status.DRAFT,
             declared_country="United Kingdom",
             declared_city="Bradford",
         )
-        resp = c.post(
-            reverse("overseas"),
-            {
-                "nicop_passport_no": "82201-1234567-1",
-                "country": "United Kingdom",
-                "other_country": "",
-                "city": "Bradford",
-                "international_phone": "+44 7700 900123",
-                "contact_email": "tariq.draft@example.com",
-                "ac": str(self.ac_mirpur.id),
-                "tehsil_ref": str(self.tehsil_mirpur.id),
-                "location": "Sector F-2, Mirpur",
-                "category_ref": str(self.category.id),
-                "other_category_specification": "",
-                "subject": "Stage5 independent complaint while draft",
-                "description": "Overseas complaint submitted independently of NICOP draft.",
-                "confirmation": "on",
-            },
-        )
+        draft_html = c.get(reverse("overseas")).content.decode()
+        self.assertIn("Overseas Kashmiris Portal", draft_html)
+        self.assertIn("Verify Your Overseas Identity", draft_html)
+        self.assertNotIn('id="overseasComplaintForm"', draft_html)
+
+        complaint_payload = {
+            "nicop_passport_no": "82201-1234567-1",
+            "country": "United Kingdom",
+            "other_country": "",
+            "city": "Bradford",
+            "international_phone": "+44 7700 900123",
+            "contact_email": "tariq.draft@example.com",
+            "ac": str(self.ac_mirpur.id),
+            "tehsil_ref": str(self.tehsil_mirpur.id),
+            "location": "Sector F-2, Mirpur",
+            "category_ref": str(self.category.id),
+            "other_category_specification": "",
+            "subject": "Stage5 gated then unlocked complaint",
+            "description": "Overseas complaint submitted after approval.",
+            "confirmation": "on",
+        }
+        blocked_resp = c.post(reverse("overseas"), complaint_payload)
+        self.assertEqual(blocked_resp.status_code, 403)
+        self.assertFalse(Complaint.objects.filter(subject="Stage5 gated then unlocked complaint").exists())
+
+        # Once approved (VERIFIED), /overseas/ shows State D unlocked & allows complaint filing
+        profile.status = OverseasApplicantProfile.Status.VERIFIED
+        profile.reviewed_by = self.super_admin
+        profile.reviewed_at = timezone.now()
+        profile.save(update_fields=["status", "reviewed_by", "reviewed_at", "updated_at"])
+
+        overseas_html = c.get(reverse("overseas")).content.decode()
+        self.assertIn("Overseas Identity Verified Successfully", overseas_html)
+        self.assertIn("Verification Status: Approved", overseas_html)
+        self.assertIn("Overseas Identity Approved:", overseas_html)
+        self.assertIn('id="overseasComplaintForm"', overseas_html)
+
+        resp = c.post(reverse("overseas"), complaint_payload)
         self.assertEqual(resp.status_code, 302)
-        self.assertTrue(Complaint.objects.filter(subject="Stage5 independent complaint while draft").exists())
+        self.assertTrue(Complaint.objects.filter(subject="Stage5 gated then unlocked complaint").exists())
 
         # Paired backup bundle archives private_media files and creates SHA-256 manifest cleanly
         sample_doc_path = Path(settings.PRIVATE_MEDIA_ROOT) / "overseas_nicop_docs" / "2026" / "12" / "backup_sample.jpg"
@@ -3422,3 +3312,329 @@ class Stage5DraftCombinedImageAndScanGuardTests(TestCase):
             self.assertIn(Path(res["zip_path"]).name, manifest_text)
             with zipfile.ZipFile(res["zip_path"], "r") as zf:
                 self.assertIn("overseas_nicop_docs/2026/12/backup_sample.jpg", zf.namelist())
+
+
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    DEFAULT_FROM_EMAIL="Mirpur Citizen Portal <deputycommissionermirpur@gmail.com>",
+    PORTAL_PUBLIC_BASE_URL="http://127.0.0.1:8000",
+    OVERSEAS_NICOP_COOLDOWN_SECONDS=0,
+)
+class PhaseO1UnifiedOverseasPortalTests(TestCase):
+    """End-to-end Phase O-1 verification for unified /overseas/ portal, gating, emails, and upload checks."""
+
+    def setUp(self):
+        self.client = Client()
+        mail.outbox.clear()
+        self.citizen = User.objects.create_user(
+            cnic="8220144455561",
+            full_name="Kamran Rashid",
+            phone="03004445556",
+            email="kamran.verified@example.com",
+            password="CitizenPassword123!",
+            role=User.Role.CITIZEN,
+            is_email_verified=True,
+            email_verification_required=True,
+        )
+        self.super_admin = User.objects.create_superuser(
+            cnic="8220170000401",
+            full_name="Super Admin PhaseO1",
+            phone="03007000401",
+            email="sa.phaseo1@example.com",
+            password="AdminPassword123!",
+        )
+        self.ac_mirpur, _ = AssistantCommissioner.objects.get_or_create(
+            name="Mirpur", defaults={"is_active": True}
+        )
+        self.tehsil_mirpur, _ = Tehsil.objects.get_or_create(
+            ac=self.ac_mirpur, name="Mirpur", defaults={"is_active": True}
+        )
+        self.dept, _ = Department.objects.get_or_create(
+            name="Revenue & Land Test", defaults={"is_active": True}
+        )
+        self.category, _ = ComplaintCategory.objects.get_or_create(
+            name="Revenue / Land",
+            defaults={"default_department": self.dept, "is_active": True},
+        )
+
+    def _login(self, user, client=None):
+        c = client or self.client
+        c.force_login(user)
+        now_ts = time.time()
+        session = c.session
+        session["login_time"] = now_ts
+        session["last_activity"] = now_ts
+        session.save()
+        return c
+
+    def _complaint_payload(self, subject="Phase O-1 complaint", alt_email="alt.unverified@example.org"):
+        return {
+            "form_kind": "complaint",
+            "nicop_passport_no": "82201-4445556-1",
+            "country": "United Kingdom",
+            "other_country": "",
+            "city": "Manchester",
+            "international_phone": "+44 7700 900777",
+            "contact_email": alt_email,
+            "ac": str(self.ac_mirpur.id),
+            "tehsil_ref": str(self.tehsil_mirpur.id),
+            "location": "Sector D-4, Mirpur",
+            "category_ref": str(self.category.id),
+            "other_category_specification": "",
+            "subject": subject,
+            "description": "Verification-gated overseas complaint test.",
+            "confirmation": "on",
+        }
+
+    def test_unified_portal_lifecycle_states_gating_emails_and_sidebar(self):
+        c = self._login(self.citizen, Client())
+        overseas_url = reverse("overseas")
+
+        # Sidebar shows single unified Overseas Portal entry and omits duplicate Overseas Verification link
+        dash_html = c.get(reverse("citizen_dashboard")).content.decode()
+        self.assertIn("Overseas Portal", dash_html)
+        self.assertNotIn("Overseas Verification</a>", dash_html)
+
+        # State A: Not Submitted -> shows identity verification prompt, NO complaint form, forged POST blocked (403)
+        r_a = c.get(overseas_url)
+        self.assertEqual(r_a.status_code, 200)
+        html_a = r_a.content.decode()
+        self.assertIn("Overseas Kashmiris Portal", html_a)
+        self.assertIn("Verify Your Overseas Identity", html_a)
+        self.assertIn("relevant verification authority", html_a.lower())
+        self.assertNotIn("super admin", html_a.lower())
+        self.assertNotIn("superadmin", html_a.lower())
+        self.assertNotIn("Save Draft", html_a)
+        self.assertNotIn('value="save_draft"', html_a)
+        self.assertIn("Submit for Verification", html_a)
+        self.assertIn('class="btn btn-outline">Cancel</a>', html_a)
+        self.assertIn(f'href="{reverse("citizen_dashboard")}"', html_a)
+        self.assertIn('id="overseasVerificationForm"', html_a)
+        self.assertNotIn('id="overseasComplaintForm"', html_a)
+        self.assertEqual(c.post(overseas_url, self._complaint_payload()).status_code, 403)
+        self.assertEqual(Complaint.objects.count(), 0)
+
+        # Citizen submits verification directly inside /overseas/ without any ClamAV mocks
+        r_sub = c.post(
+            overseas_url,
+            {
+                "form_kind": "verification",
+                "intent": "submit",
+                "nicop_number": "82201-4445556-1",
+                "declared_country": "United Kingdom",
+                "other_country": "",
+                "declared_city": "Manchester",
+                "submission_mode": OverseasApplicantProfile.SubmissionMode.FRONT_AND_BACK,
+                "nicop_front": SimpleUploadedFile(
+                    "front.jpg", _make_test_jpeg_bytes(size=(220, 140), color=(20, 90, 45)), content_type="image/jpeg"
+                ),
+                "nicop_back": SimpleUploadedFile(
+                    "back.png", _make_test_png_bytes(size=(220, 140), color=(50, 70, 140)), content_type="image/png"
+                ),
+            },
+        )
+        self.assertRedirects(r_sub, overseas_url)
+        profile = OverseasApplicantProfile.objects.get(user=self.citizen)
+        self.assertEqual(profile.status, OverseasApplicantProfile.Status.PENDING_REVIEW)
+
+        # State B: Pending -> shows Pending section & neutral timeline wording, NO internal role names
+        r_b = c.get(overseas_url)
+        html_b = r_b.content.decode()
+        self.assertIn("Overseas Identity Verification Pending", html_b)
+        self.assertIn("Application submitted for verification review.", html_b)
+        self.assertIn("relevant verification authority", html_b.lower())
+        self.assertNotIn("super admin", html_b.lower())
+        self.assertNotIn("superadmin", html_b.lower())
+        self.assertIn(profile.application_ref, html_b)
+        self.assertNotIn('id="overseasComplaintForm"', html_b)
+        self.assertEqual(c.post(overseas_url, self._complaint_payload()).status_code, 403)
+        self.assertEqual(
+            c.post(overseas_url, {"form_kind": "verification", "intent": "submit"}).status_code,
+            409,
+        )
+
+        # Domestic complaint stays open even while overseas verification is PENDING_REVIEW
+        self.assertEqual(
+            c.post(
+                reverse("complaint"),
+                {
+                    "ac": str(self.ac_mirpur.id),
+                    "tehsil_ref": str(self.tehsil_mirpur.id),
+                    "category_ref": str(self.category.id),
+                    "other_category_specification": "",
+                    "location": "Sector D-4, Mirpur",
+                    "subject": "Domestic complaint while overseas pending",
+                    "description": "Road patch needed.",
+                    "confirmation": "on",
+                },
+            ).status_code,
+            302,
+        )
+
+        # Super Admin rejects -> sends rejection email with exact Phase O-1 subject & /overseas/ link
+        sa_client = self._login(self.super_admin, Client())
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            rej_resp = sa_client.post(
+                reverse("admin_overseas_verification_reject", kwargs={"profile_id": profile.id}),
+                {
+                    "public_rejection_reason": "Back side hologram is illegible.",
+                    "internal_remarks": "INTERNAL_SA_NOTE_DO_NOT_SHOW",
+                },
+            )
+        self.assertEqual(rej_resp.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(
+            mail.outbox[0].subject,
+            "Overseas Identity Verification Requires Correction \u2013 Mirpur Citizen Portal",
+        )
+        self.assertEqual(mail.outbox[0].to, ["kamran.verified@example.com"])
+        self.assertIn("Back side hologram is illegible.", mail.outbox[0].body)
+        self.assertNotIn("INTERNAL_SA_NOTE_DO_NOT_SHOW", mail.outbox[0].body)
+        self.assertIn("http://127.0.0.1:8000/overseas/", mail.outbox[0].body)
+
+        # State C: Rejected -> shows reason + inline resubmission form, NO internal remarks, forged POST 403
+        html_c = c.get(overseas_url).content.decode()
+        self.assertIn("Overseas Identity Verification Requires Correction", html_c)
+        self.assertIn("Back side hologram is illegible.", html_c)
+        self.assertNotIn("INTERNAL_SA_NOTE_DO_NOT_SHOW", html_c)
+        self.assertNotIn("super admin", html_c.lower())
+        self.assertNotIn("superadmin", html_c.lower())
+        self.assertIn("relevant verification authority", html_c.lower())
+        self.assertNotIn("Save Draft", html_c)
+        self.assertIn("Submit for Verification", html_c)
+        self.assertIn('class="btn btn-outline">Cancel</a>', html_c)
+        self.assertIn('id="overseasVerificationForm"', html_c)
+        self.assertNotIn('id="overseasComplaintForm"', html_c)
+        self.assertEqual(c.post(overseas_url, self._complaint_payload()).status_code, 403)
+
+        # Citizen resubmits PDF cleanly from /overseas/ without ClamAV
+        r_resub = c.post(
+            overseas_url,
+            {
+                "form_kind": "verification",
+                "intent": "submit",
+                "nicop_number": "82201-4445556-1",
+                "declared_country": "United Kingdom",
+                "other_country": "",
+                "declared_city": "Manchester",
+                "submission_mode": OverseasApplicantProfile.SubmissionMode.COMBINED_PDF,
+                "combined_pdf": SimpleUploadedFile(
+                    "nicop_both.pdf", _make_minimal_pdf_bytes(), content_type="application/pdf"
+                ),
+            },
+        )
+        self.assertRedirects(r_resub, overseas_url)
+
+        # Super Admin approves -> sends approval email with exact Phase O-1 subject & /overseas/ link
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            app_resp = sa_client.post(
+                reverse("admin_overseas_verification_approve", kwargs={"profile_id": profile.id}),
+                {"internal_remarks": "Verified clear PDF scan."},
+            )
+        self.assertEqual(app_resp.status_code, 302)
+        profile.refresh_from_db()
+        self.assertEqual(profile.status, OverseasApplicantProfile.Status.VERIFIED)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(
+            mail.outbox[0].subject,
+            "Overseas Identity Verification Approved \u2013 Mirpur Citizen Portal",
+        )
+        self.assertEqual(mail.outbox[0].to, ["kamran.verified@example.com"])
+        self.assertIn("http://127.0.0.1:8000/overseas/", mail.outbox[0].body)
+        self.assertIn("NADRA", mail.outbox[0].body)
+
+        # Repeated approve (no status change) is blocked with 409 & saving unchanged model sends 0 extra emails
+        mail.outbox.clear()
+        dup_app = sa_client.post(
+            reverse("admin_overseas_verification_approve", kwargs={"profile_id": profile.id}),
+            {},
+        )
+        self.assertEqual(dup_app.status_code, 409)
+        profile.save(update_fields=["declared_city"])
+        self.assertEqual(len(mail.outbox), 0)
+
+        # State D: Approved -> shows Verified banner + unlocked Overseas Complaint Form
+        r_d = c.get(overseas_url)
+        self.assertEqual(r_d.status_code, 200)
+        html_d = r_d.content.decode()
+        self.assertIn("Overseas Identity Verified Successfully", html_d)
+        self.assertIn("Verification Status: Approved", html_d)
+        self.assertNotIn("super admin", html_d.lower())
+        self.assertNotIn("superadmin", html_d.lower())
+        self.assertIn("relevant verification authority", html_d.lower())
+        self.assertIn('id="overseasComplaintForm"', html_d)
+        self.assertNotIn('id="overseasVerificationForm"', html_d)
+
+        # Citizen submits Overseas Complaint -> succeeds & creates OVERSEAS complaint
+        r_comp = c.post(overseas_url, self._complaint_payload(subject="Unlocked Phase O-1 Grievance"))
+        self.assertEqual(r_comp.status_code, 302)
+        created_comp = Complaint.objects.get(subject="Unlocked Phase O-1 Grievance")
+        self.assertEqual(created_comp.submission_channel, Complaint.SubmissionChannel.OVERSEAS)
+        self.assertEqual(created_comp.overseas_details.contact_email, "alt.unverified@example.org")
+
+    def test_extension_content_mismatch_and_smtp_failure_non_rollback(self):
+        """NICOP validators reject extension/content mismatches, and SMTP failure never rolls back approval."""
+        # .png filename containing JPEG magic bytes must be rejected
+        png_with_jpeg = SimpleUploadedFile(
+            "fake.png", _make_test_jpeg_bytes(size=(200, 120)), content_type="image/png"
+        )
+        with self.assertRaises(ValidationError):
+            validate_and_sanitize_nicop_image(png_with_jpeg)
+
+        # .jpg filename containing PNG magic bytes must be rejected
+        jpg_with_png = SimpleUploadedFile(
+            "fake.jpg", _make_test_png_bytes(size=(200, 120)), content_type="image/jpeg"
+        )
+        with self.assertRaises(ValidationError):
+            validate_and_sanitize_nicop_image(jpg_with_png)
+
+        # Unsupported extensions (.webp, .svg, .txt, .docx) must be rejected
+        for bad_ext in ("doc.webp", "doc.svg", "doc.txt", "doc.docx"):
+            with self.assertRaises(ValidationError):
+                validate_and_sanitize_nicop_image(
+                    SimpleUploadedFile(bad_ext, _make_test_jpeg_bytes(size=(200, 120)), content_type="image/jpeg")
+                )
+
+        # .jpg filename containing PDF bytes must be rejected by PDF validator too
+        jpg_pdf = SimpleUploadedFile("fake.jpg", _make_minimal_pdf_bytes(), content_type="application/pdf")
+        with self.assertRaises(ValidationError):
+            validate_nicop_combined_pdf(jpg_pdf)
+
+        # SMTP error during approval must NOT roll back VERIFIED status or unlock of /overseas/
+        self.assertFalse(hasattr(settings, "OVERSEAS_NICOP_UPLOADS_ENABLED"))
+        profile = OverseasApplicantProfile.objects.create(
+            user=self.citizen,
+            status=OverseasApplicantProfile.Status.PENDING_REVIEW,
+            declared_country="Canada",
+            declared_city="Toronto",
+            submission_mode=OverseasApplicantProfile.SubmissionMode.COMBINED_PDF,
+            submitted_at=timezone.now(),
+        )
+        doc_bytes = _make_minimal_pdf_bytes()
+        OverseasVerificationDocument.objects.create(
+            profile=profile,
+            submission_round=1,
+            document_side=OverseasVerificationDocument.DocumentSide.COMBINED_PDF,
+            file=ContentFile(doc_bytes, name="overseas_nicop_docs/2026/12/unit_pdf.pdf"),
+            original_filename="unit_pdf.pdf",
+            verified_content_type="application/pdf",
+            file_size=len(doc_bytes),
+            sha256_checksum=compute_sha256_hex(doc_bytes),
+            is_active=True,
+            scan_status=OverseasVerificationDocument.ScanStatus.PENDING,
+            scan_checked_at=None,
+        )
+        sa_client = self._login(self.super_admin, Client())
+        with patch("core.overseas_verification.send_portal_email", side_effect=OSError("SMTP down")):
+            with self.captureOnCommitCallbacks(execute=True):
+                resp = sa_client.post(
+                    reverse("admin_overseas_verification_approve", kwargs={"profile_id": profile.id}),
+                    {},
+                )
+        self.assertEqual(resp.status_code, 302)
+        profile.refresh_from_db()
+        self.assertEqual(profile.status, OverseasApplicantProfile.Status.VERIFIED)
+        cit_client = self._login(self.citizen, Client())
+        self.assertIn("Verification Status: Approved", cit_client.get(reverse("overseas")).content.decode())

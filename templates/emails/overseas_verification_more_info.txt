@@ -3,7 +3,7 @@ Mirpur Citizen Portal — {{ notification_title }}
 
 Dear {{ applicant_name }},
 
-Additional information or updated NICOP documentation is needed for your Overseas NICOP Verification application.
+Additional information or updated NICOP documentation has been requested by the relevant verification authority for your Overseas NICOP Verification application.
 
 Application Reference: {{ application_ref }}
 Current Status: {{ status_label }}

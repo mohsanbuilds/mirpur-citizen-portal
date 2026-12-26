@@ -364,18 +364,6 @@ SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE", (not DEBUG) and (not IS_TESTING))
 SESSION_COOKIE_AGE = 28800  # 8 hours standard lifetime
 
-# Overseas NICOP document uploads remain disabled by default until a functioning
-# ClamAV scanner is operational and explicitly enabled in environment configuration.
-OVERSEAS_NICOP_UPLOADS_ENABLED = _env_bool("OVERSEAS_NICOP_UPLOADS_ENABLED", False)
-
-# ClamAV (clamd) Antivirus Scanner Configuration for Overseas NICOP Uploads
-# Uploads always fail closed when clamd is unreachable, regardless of DEBUG mode.
-CLAMAV_CONNECTION_MODE = os.getenv("CLAMAV_CONNECTION_MODE", "tcp").strip().lower()
-CLAMAV_HOST = os.getenv("CLAMAV_HOST", "127.0.0.1").strip()
-CLAMAV_PORT = int(os.getenv("CLAMAV_PORT", "3310"))
-CLAMAV_SOCKET_PATH = os.getenv("CLAMAV_SOCKET_PATH", "/var/run/clamav/clamd.ctl").strip()
-CLAMAV_TIMEOUT_SECONDS = int(os.getenv("CLAMAV_TIMEOUT_SECONDS", "10"))
-
 # Overseas NICOP Verification Rate Limiting & Abuse Protection
 OVERSEAS_NICOP_COOLDOWN_SECONDS = int(os.getenv("OVERSEAS_NICOP_COOLDOWN_SECONDS", "30"))
 OVERSEAS_NICOP_HOURLY_LIMIT_PER_USER = int(os.getenv("OVERSEAS_NICOP_HOURLY_LIMIT_PER_USER", "10"))

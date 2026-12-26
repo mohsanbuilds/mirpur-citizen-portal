@@ -3,17 +3,17 @@ Mirpur Citizen Portal — {{ notification_title }}
 
 Dear {{ applicant_name }},
 
-Your Overseas NICOP Verification application was rejected during manual Super Administrator review.
+Your Overseas NICOP identity verification application could not be approved following manual review by the relevant verification authority and requires correction.
 
 Application Reference: {{ application_ref }}
 Current Status: {{ status_label }}
 
-Public Rejection Reason:
+Reason Provided:
 {{ public_message }}
 
-Where permitted, you may sign in to your Overseas Verification status page to review the feedback and submit corrected NICOP documents. Existing complaint submission remains operational independently.
+Please sign in to the Overseas Kashmiris Portal to review this feedback, update your submission, and resubmit corrected NICOP documents. Domestic citizen complaint submissions remain available independently; access to the Overseas Complaint Service requires approved overseas identity verification.
 
-View details and resubmit at:
+Open the Overseas Kashmiris Portal to resubmit:
 {{ status_url }}
 
 Please do not reply to this email with identity documents.

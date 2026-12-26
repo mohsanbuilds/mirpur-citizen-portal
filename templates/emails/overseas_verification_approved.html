@@ -1,10 +1,13 @@
 {% extends "emails/overseas_verification_base.html" %}
 {% block email_body %}
 <p style="margin:0 0 14px; font-size:14.5px; line-height:1.6;">
-  Your Overseas NICOP Verification application (<strong>{{ application_ref }}</strong>) has been approved following manual review by an authorized Super Administrator. Your verification status is now <strong>{{ status_label }}</strong>.
+  Your Overseas NICOP identity verification application (<strong>{{ application_ref }}</strong>) has been approved by the Office of the Deputy Commissioner, Mirpur following manual review by the relevant verification authority. Your status is now <strong>Approved</strong> ({{ status_label }}).
+</p>
+<p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#374151;">
+  Access to the <strong>Overseas Complaint Service</strong> is now unlocked. Sign in to the Overseas Kashmiris Portal to submit and track grievances concerning Mirpur and your local area.
 </p>
 <div style="margin:14px 0; padding:12px 16px; background:#f0fdf4; border:1px solid #bbf7d0; border-left:4px solid #14703a; border-radius:6px; font-size:13.5px; line-height:1.55; color:#166534;">
-  <strong>Important Notice:</strong> This portal verification reflects manual document review of your uploaded NICOP / Smart NICOP by a Super Administrator of the Mirpur Citizen Portal. It is <strong>not</strong> an automated verification against an official NADRA database.
+  <strong>Important Notice:</strong> This portal verification reflects manual document review of your uploaded NICOP / Smart NICOP by the relevant verification authority of the Mirpur Citizen Portal. It is <strong>not</strong> an automated verification against an official NADRA database.
 </div>
 {% endblock %}
 

@@ -126,7 +126,6 @@ from .models import (
     normalize_cnic,
     normalize_email_address,
 )
-from .antivirus import is_antivirus_scanner_ready
 from .overseas_verification import (
     OverseasVerificationReviewError,
     OverseasVerificationSubmissionError,
@@ -2667,70 +2666,303 @@ def track(request):
 
 
 
-@citizen_required
-def overseas(request):
-    """Overseas Kashmiris complaint submission view sharing the unified DC complaint workflow."""
-    hierarchy = get_administrative_hierarchy_data()
-    categories = ComplaintCategory.objects.filter(is_active=True).ordered_for_display()
+def _build_overseas_verification_initial(profile) -> dict:
+    """Prefill declaration & upload-mode defaults from an existing citizen profile."""
+    if profile is None:
+        return {}
+    known_countries = {val for val, _label in OVERSEAS_COUNTRY_CHOICES if val and val != "Other"}
+    initial = {}
+    if profile.declared_country in known_countries:
+        initial["declared_country"] = profile.declared_country
+    elif profile.declared_country:
+        initial["declared_country"] = "Other"
+        initial["other_country"] = profile.declared_country
+    initial["declared_city"] = profile.declared_city
+    initial["submission_mode"] = profile.submission_mode
+    return initial
 
-    if request.method == "POST":
-        form = OverseasComplaintForm(request.POST, request.FILES, user=request.user)
-        if form.is_valid():
-            with transaction.atomic():
-                complaint_obj = form.save(commit=False)
-                _persist_new_citizen_complaint(
-                    complaint_obj,
-                    request.user,
-                    form.cleaned_data.get("attachment") or request.FILES.get("attachment"),
-                    submission_channel=Complaint.SubmissionChannel.OVERSEAS,
-                    public_note="Complaint submitted via Overseas Kashmiris Portal and queued for DC review.",
+
+def _resolve_overseas_portal_state(profile) -> str:
+    """Map an OverseasApplicantProfile (or None) to the 4 unified portal UI states."""
+    if profile is None or profile.status == OverseasApplicantProfile.Status.DRAFT:
+        return "NOT_SUBMITTED"
+    if profile.status in (
+        OverseasApplicantProfile.Status.PENDING_REVIEW,
+        OverseasApplicantProfile.Status.UNDER_REVIEW,
+    ):
+        return "PENDING"
+    if profile.status in (
+        OverseasApplicantProfile.Status.MORE_INFO_REQUIRED,
+        OverseasApplicantProfile.Status.REJECTED,
+    ):
+        return "REJECTED"
+    if profile.status == OverseasApplicantProfile.Status.VERIFIED:
+        return "APPROVED"
+    return "NOT_SUBMITTED"
+
+
+def _process_overseas_verification_post(
+    request,
+    ctx: dict,
+    *,
+    redirect_on_draft: str,
+    redirect_on_submit: str,
+):
+    """Handle POST submission/draft saving for the citizen NICOP verification form.
+
+    Returns (redirect_response_or_None, bound_or_unbound_form, submission_error, http_status).
+    """
+    profile = ctx["profile"]
+    client_ip = get_verified_client_ip(request)
+
+    if profile is not None and not ctx["status_meta"]["can_apply"]:
+        record_overseas_verification_attempt(
+            request.user,
+            client_ip,
+            OverseasVerificationAttemptLog.Outcome.DUPLICATE_BLOCKED,
+        )
+        return (
+            None,
+            OverseasNicopApplicationForm(user=request.user),
+            "A verification application is already active or verified for your account.",
+            409,
+        )
+
+    intent = (
+        request.POST.get("intent") or request.POST.get("action") or "submit"
+    ).strip().lower()
+    if intent not in ("submit", "save_draft"):
+        intent = "submit"
+    is_draft_save = intent == "save_draft"
+
+    allowed, _retry_after, rate_msg = check_overseas_verification_rate_limit(
+        request.user, client_ip
+    )
+    if not allowed:
+        record_overseas_verification_attempt(
+            request.user,
+            client_ip,
+            OverseasVerificationAttemptLog.Outcome.RATE_LIMITED,
+        )
+        form = OverseasNicopApplicationForm(
+            request.POST,
+            user=request.user,
+            existing_docs=ctx["active_documents"],
+            draft_mode=is_draft_save,
+            allow_retain_existing=profile is not None,
+        )
+        return None, form, rate_msg, 429
+
+    form = OverseasNicopApplicationForm(
+        request.POST,
+        request.FILES,
+        user=request.user,
+        existing_docs=ctx["active_documents"],
+        draft_mode=is_draft_save,
+        allow_retain_existing=profile is not None,
+    )
+    if form.is_valid():
+        try:
+            if is_draft_save:
+                saved_profile = save_overseas_nicop_draft(
+                    request=request,
+                    user=request.user,
+                    form=form,
                 )
-                form.save_overseas_details(complaint_obj)
+            else:
+                saved_profile = submit_overseas_nicop_application(
+                    request=request,
+                    user=request.user,
+                    form=form,
+                )
+        except OverseasVerificationSubmissionError as exc:
+            return None, form, exc.message, exc.http_status
 
+        if is_draft_save:
             messages.success(
                 request,
-                f"Your overseas complaint has been submitted successfully with Reference No. {complaint_obj.reference_no}.",
+                f"Your Overseas NICOP verification draft ({saved_profile.application_ref}) has been saved. "
+                "You may return anytime to complete or submit it.",
             )
-            return redirect(f"/track/?ref={complaint_obj.reference_no}")
-    else:
-        form = OverseasComplaintForm(user=request.user)
+            return redirect(redirect_on_draft), form, "", 302
+
+        messages.success(
+            request,
+            f"Your Overseas NICOP verification application ({saved_profile.application_ref}) "
+            "has been received and is awaiting review by the relevant verification authority.",
+        )
+        return redirect(redirect_on_submit), form, "", 302
+
+    record_overseas_verification_attempt(
+        request.user,
+        client_ip,
+        OverseasVerificationAttemptLog.Outcome.VALIDATION_FAILED,
+    )
+    return None, form, "", 200
+
+
+def _build_unified_overseas_context(
+    request,
+    *,
+    ctx: dict,
+    verification_form=None,
+    complaint_form=None,
+    submission_error: str = "",
+    verification_form_action: str = "",
+) -> dict:
+    """Assemble template context for the unified Overseas Kashmiris Portal."""
+    profile = ctx["profile"]
+    portal_state = _resolve_overseas_portal_state(profile)
+    is_overseas_verified = portal_state == "APPROVED"
+
+    if verification_form is None and ctx["status_meta"]["can_apply"]:
+        verification_form = OverseasNicopApplicationForm(
+            user=request.user,
+            initial=_build_overseas_verification_initial(profile),
+            existing_docs=ctx["active_documents"],
+            allow_retain_existing=profile is not None,
+        )
+
+    hierarchy_json = "[]"
+    categories = []
+    if is_overseas_verified:
+        hierarchy_json = json.dumps(get_administrative_hierarchy_data())
+        categories = ComplaintCategory.objects.filter(is_active=True).ordered_for_display()
+        if complaint_form is None:
+            complaint_form = OverseasComplaintForm(user=request.user)
+
+    return {
+        **ctx,
+        "portal_state": portal_state,
+        "is_overseas_verified": is_overseas_verified,
+        "can_submit_complaint": is_overseas_verified,
+        "verification_form": verification_form,
+        "complaint_form": complaint_form,
+        "form": complaint_form if is_overseas_verified else verification_form,
+        "submission_error": submission_error,
+        "verification_form_action": verification_form_action or reverse("overseas"),
+        "hierarchy_json": hierarchy_json,
+        "categories": categories,
+    }
+
+
+@never_cache
+@citizen_required
+def overseas(request):
+    """Unified Overseas Kashmiris Portal integrating identity verification and complaint submission."""
+    ctx = build_citizen_verification_context(request.user)
+    profile = ctx["profile"]
+    portal_state = _resolve_overseas_portal_state(profile)
+    is_overseas_verified = portal_state == "APPROVED"
+
+    verification_form = None
+    complaint_form = None
+    submission_error = ""
+    http_status = 200
+
+    if request.method == "POST":
+        form_kind = (request.POST.get("form_kind") or "").strip().lower()
+        has_complaint_fields = any(
+            k in request.POST
+            for k in ("subject", "ac", "tehsil_ref", "nicop_passport_no", "confirmation")
+        )
+        is_verification_post = form_kind == "verification" or (
+            form_kind != "complaint"
+            and request.POST.get("intent") in ("submit", "save_draft")
+            and not has_complaint_fields
+        )
+
+        if is_overseas_verified:
+            if is_verification_post:
+                record_overseas_verification_attempt(
+                    request.user,
+                    get_verified_client_ip(request),
+                    OverseasVerificationAttemptLog.Outcome.DUPLICATE_BLOCKED,
+                )
+                submission_error = (
+                    "Your overseas identity is already verified. You can submit overseas complaints below."
+                )
+                http_status = 409
+            else:
+                complaint_form = OverseasComplaintForm(
+                    request.POST, request.FILES, user=request.user
+                )
+                if complaint_form.is_valid():
+                    with transaction.atomic():
+                        complaint_obj = complaint_form.save(commit=False)
+                        _persist_new_citizen_complaint(
+                            complaint_obj,
+                            request.user,
+                            complaint_form.cleaned_data.get("attachment")
+                            or request.FILES.get("attachment"),
+                            submission_channel=Complaint.SubmissionChannel.OVERSEAS,
+                            public_note=(
+                                "Complaint submitted via Overseas Kashmiris Portal and queued for DC review."
+                            ),
+                        )
+                        complaint_form.save_overseas_details(complaint_obj)
+
+                    messages.success(
+                        request,
+                        f"Your overseas complaint has been submitted successfully with Reference No. {complaint_obj.reference_no}.",
+                    )
+                    return redirect(f"/track/?ref={complaint_obj.reference_no}")
+        else:
+            if is_verification_post:
+                redir_resp, verification_form, submission_error, http_status = (
+                    _process_overseas_verification_post(
+                        request,
+                        ctx,
+                        redirect_on_draft="overseas",
+                        redirect_on_submit="overseas",
+                    )
+                )
+                if redir_resp is not None:
+                    return redir_resp
+            else:
+                submission_error = (
+                    "Overseas identity verification must be approved before you can submit an overseas complaint."
+                )
+                http_status = 403
 
     return render(
         request,
         "overseas.html",
-        {
-            "form": form,
-            "hierarchy_json": json.dumps(hierarchy),
-            "categories": categories,
-        },
+        _build_unified_overseas_context(
+            request,
+            ctx=ctx,
+            verification_form=verification_form,
+            complaint_form=complaint_form,
+            submission_error=submission_error,
+            verification_form_action=reverse("overseas"),
+        ),
+        status=http_status,
     )
 
 
 @never_cache
 @citizen_required
 def overseas_verification_status(request):
-    """Citizen-side Overseas NICOP Verification status hub (Stage 2)."""
+    """Compatibility route rendering the citizen's current unified Overseas Portal section."""
     ctx = build_citizen_verification_context(request.user)
-    scanner_ready = is_antivirus_scanner_ready() if ctx["uploads_enabled"] else False
     return render(
         request,
-        "citizen/overseas_verification.html",
-        {
-            **ctx,
-            "scanner_ready": scanner_ready,
-        },
+        "overseas.html",
+        _build_unified_overseas_context(
+            request,
+            ctx=ctx,
+            verification_form_action=reverse("overseas_verification_apply"),
+        ),
     )
 
 
 @never_cache
 @citizen_required
 def overseas_verification_apply(request):
-    """Citizen-side Overseas NICOP Verification application & resubmission view (Stage 2)."""
+    """Compatibility route for NICOP verification application/resubmission inside unified portal."""
     ctx = build_citizen_verification_context(request.user)
     profile = ctx["profile"]
-    uploads_enabled = ctx["uploads_enabled"]
-    scanner_ready = is_antivirus_scanner_ready() if uploads_enabled else False
-    client_ip = get_verified_client_ip(request)
+    verification_form = None
     submission_error = ""
     http_status = 200
 
@@ -2738,161 +2970,47 @@ def overseas_verification_apply(request):
         if request.method == "POST":
             record_overseas_verification_attempt(
                 request.user,
-                client_ip,
+                get_verified_client_ip(request),
                 OverseasVerificationAttemptLog.Outcome.DUPLICATE_BLOCKED,
             )
-            form = OverseasNicopApplicationForm(user=request.user)
             return render(
                 request,
-                "citizen/overseas_verification_apply.html",
-                {
-                    **ctx,
-                    "form": form,
-                    "scanner_ready": scanner_ready,
-                    "submission_error": (
+                "overseas.html",
+                _build_unified_overseas_context(
+                    request,
+                    ctx=ctx,
+                    submission_error=(
                         "A verification application is already active or verified for your account."
                     ),
-                },
+                    verification_form_action=reverse("overseas_verification_apply"),
+                ),
                 status=409,
             )
         messages.info(request, ctx["status_meta"]["guidance"])
         return redirect("overseas_verification_status")
 
     if request.method == "POST":
-        intent = (
-            request.POST.get("intent") or request.POST.get("action") or "submit"
-        ).strip().lower()
-        if intent not in ("submit", "save_draft"):
-            intent = "submit"
-        is_draft_save = intent == "save_draft"
-
-        if not uploads_enabled and (not is_draft_save or bool(request.FILES)):
-            record_overseas_verification_attempt(
-                request.user,
-                client_ip,
-                OverseasVerificationAttemptLog.Outcome.FEATURE_DISABLED,
-            )
-            form = OverseasNicopApplicationForm(
-                user=request.user,
-                existing_docs=ctx["active_documents"],
-                draft_mode=is_draft_save,
-                allow_retain_existing=profile is not None,
-            )
-            return render(
+        redir_resp, verification_form, submission_error, http_status = (
+            _process_overseas_verification_post(
                 request,
-                "citizen/overseas_verification_apply.html",
-                {
-                    **ctx,
-                    "form": form,
-                    "scanner_ready": False,
-                    "submission_error": (
-                        "Identity-document uploads are temporarily unavailable because the required "
-                        "security scanning service is not ready."
-                    ),
-                },
-                status=503,
+                ctx,
+                redirect_on_draft="overseas_verification_apply",
+                redirect_on_submit="overseas_verification_status",
             )
-
-        allowed, _retry_after, rate_msg = check_overseas_verification_rate_limit(
-            request.user, client_ip
         )
-        if not allowed:
-            record_overseas_verification_attempt(
-                request.user,
-                client_ip,
-                OverseasVerificationAttemptLog.Outcome.RATE_LIMITED,
-            )
-            form = OverseasNicopApplicationForm(
-                request.POST,
-                user=request.user,
-                existing_docs=ctx["active_documents"],
-                draft_mode=is_draft_save,
-                allow_retain_existing=profile is not None,
-            )
-            return render(
-                request,
-                "citizen/overseas_verification_apply.html",
-                {
-                    **ctx,
-                    "form": form,
-                    "scanner_ready": scanner_ready,
-                    "submission_error": rate_msg,
-                },
-                status=429,
-            )
-
-        form = OverseasNicopApplicationForm(
-            request.POST,
-            request.FILES,
-            user=request.user,
-            existing_docs=ctx["active_documents"],
-            draft_mode=is_draft_save,
-            allow_retain_existing=profile is not None,
-        )
-        if form.is_valid():
-            try:
-                if is_draft_save:
-                    saved_profile = save_overseas_nicop_draft(
-                        request=request,
-                        user=request.user,
-                        form=form,
-                    )
-                else:
-                    saved_profile = submit_overseas_nicop_application(
-                        request=request,
-                        user=request.user,
-                        form=form,
-                    )
-            except OverseasVerificationSubmissionError as exc:
-                submission_error = exc.message
-                http_status = exc.http_status
-            else:
-                if is_draft_save:
-                    messages.success(
-                        request,
-                        f"Your Overseas NICOP verification draft ({saved_profile.application_ref}) has been saved. "
-                        "You may return anytime to complete or submit it.",
-                    )
-                    return redirect("overseas_verification_apply")
-                messages.success(
-                    request,
-                    f"Your Overseas NICOP verification application ({saved_profile.application_ref}) "
-                    "has been submitted and queued for Super Admin review.",
-                )
-                return redirect("overseas_verification_status")
-        else:
-            record_overseas_verification_attempt(
-                request.user,
-                client_ip,
-                OverseasVerificationAttemptLog.Outcome.VALIDATION_FAILED,
-            )
-    else:
-        initial = {}
-        if profile is not None:
-            known_countries = {val for val, _label in OVERSEAS_COUNTRY_CHOICES if val and val != "Other"}
-            if profile.declared_country in known_countries:
-                initial["declared_country"] = profile.declared_country
-            elif profile.declared_country:
-                initial["declared_country"] = "Other"
-                initial["other_country"] = profile.declared_country
-            initial["declared_city"] = profile.declared_city
-            initial["submission_mode"] = profile.submission_mode
-        form = OverseasNicopApplicationForm(
-            user=request.user,
-            initial=initial,
-            existing_docs=ctx["active_documents"],
-            allow_retain_existing=profile is not None,
-        )
+        if redir_resp is not None:
+            return redir_resp
 
     return render(
         request,
-        "citizen/overseas_verification_apply.html",
-        {
-            **ctx,
-            "form": form,
-            "scanner_ready": scanner_ready,
-            "submission_error": submission_error,
-        },
+        "overseas.html",
+        _build_unified_overseas_context(
+            request,
+            ctx=ctx,
+            verification_form=verification_form,
+            submission_error=submission_error,
+            verification_form_action=reverse("overseas_verification_apply"),
+        ),
         status=http_status,
     )
 
@@ -2900,11 +3018,7 @@ def overseas_verification_apply(request):
 @never_cache
 @citizen_required
 def overseas_verification_document_download(request, doc_id):
-    """Citizen-only self-download endpoint for active NICOP verification documents (Stage 2).
-
-    Super Admin document-download routes belong to Stage 3; DC, AC, Tehsildar,
-    other citizens, and unauthenticated visitors are strictly blocked.
-    """
+    """Citizen-only self-download endpoint for active NICOP verification documents."""
     doc = get_object_or_404(
         OverseasVerificationDocument.objects.select_related("profile", "profile__user"),
         id=doc_id,
@@ -2915,12 +3029,12 @@ def overseas_verification_document_download(request, doc_id):
         )
     if not doc.is_active:
         raise Http404("Verification document not found.")
-    if (
-        doc.scan_status != OverseasVerificationDocument.ScanStatus.CLEAN
-        or doc.scan_checked_at is None
+    if doc.scan_status in (
+        OverseasVerificationDocument.ScanStatus.INFECTED,
+        OverseasVerificationDocument.ScanStatus.FAILED,
     ):
         return HttpResponse(
-            "Verification document is quarantined until security malware scanning completes cleanly.",
+            "Verification document is quarantined.",
             status=409,
         )
 

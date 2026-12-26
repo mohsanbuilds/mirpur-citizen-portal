@@ -8,9 +8,9 @@ Your Overseas NICOP Verification application has been received.
 Application Reference: {{ application_ref }}
 Current Status: {{ status_label }}
 
-An authorized Super Administrator will manually inspect your submitted NICOP documents. Existing complaint submission and tracking remain fully available while verification is pending.
+Your submitted identity documents will be reviewed by the relevant verification authority. Domestic citizen complaint submission and tracking remain available while verification is pending; the Overseas Complaint Service unlocks once approved.
 
-Check your Overseas Verification status at:
+Open the Overseas Kashmiris Portal at:
 {{ status_url }}
 
 Please do not reply to this email with identity documents. Full CNIC/NICOP numbers and attachments are never transmitted by email.

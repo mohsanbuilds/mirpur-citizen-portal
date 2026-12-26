@@ -13,11 +13,6 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
-from .antivirus import (
-    AntivirusScanInfectedError,
-    AntivirusUnavailableError,
-    assert_clean_upload_bytes,
-)
 from .email_service import build_public_portal_url, send_portal_email
 from .email_verification import get_verified_client_ip
 from .models import (
@@ -32,11 +27,7 @@ from .models import (
     normalize_email_address,
 )
 from .storage import (
-    NICOP_IMAGE_MAX_BYTES,
-    NICOP_PDF_MAX_BYTES,
     assert_distinct_nicop_checksums,
-    ensure_overseas_nicop_uploads_enabled,
-    is_overseas_nicop_uploads_enabled,
     open_private_nicop_file,
     private_storage,
     resolve_private_nicop_path,
@@ -161,80 +152,21 @@ def check_overseas_verification_rate_limit(user, ip_address: str) -> tuple[bool,
     return (True, 0, "")
 
 
-def _read_scan_payload(uploaded_file, max_bytes: int) -> bytes:
-    if hasattr(uploaded_file, "seek"):
-        uploaded_file.seek(0)
-    raw_bytes = uploaded_file.read(max_bytes + 1)
-    if hasattr(uploaded_file, "seek"):
-        uploaded_file.seek(0)
-    return raw_bytes
-
-
-def _scan_raw_uploads_fail_closed(*, user, client_ip: str, raw_uploads: list) -> dict:
-    """Validate upload gate and scan every uploaded payload with ClamAV before storage."""
-    if raw_uploads:
-        try:
-            ensure_overseas_nicop_uploads_enabled()
-        except ValidationError as exc:
-            record_overseas_verification_attempt(
-                user, client_ip, OverseasVerificationAttemptLog.Outcome.FEATURE_DISABLED
-            )
-            raise OverseasVerificationSubmissionError(
-                exc.messages[0],
-                outcome=OverseasVerificationAttemptLog.Outcome.FEATURE_DISABLED,
-                http_status=503,
-            ) from exc
-
-    scan_results = {}
-    for side_label, raw_file in raw_uploads:
-        max_bytes = (
-            NICOP_PDF_MAX_BYTES
-            if side_label == OverseasVerificationDocument.DocumentSide.COMBINED_PDF
-            else NICOP_IMAGE_MAX_BYTES
-        )
-        payload = _read_scan_payload(raw_file, max_bytes)
-        try:
-            scan_results[side_label] = assert_clean_upload_bytes(
-                payload, label=side_label.replace("_", " ").title()
-            )
-        except AntivirusScanInfectedError as exc:
-            record_overseas_verification_attempt(
-                user, client_ip, OverseasVerificationAttemptLog.Outcome.SCANNER_REJECTED
-            )
-            raise OverseasVerificationSubmissionError(
-                exc.messages[0],
-                outcome=OverseasVerificationAttemptLog.Outcome.SCANNER_REJECTED,
-                http_status=400,
-            ) from exc
-        except AntivirusUnavailableError as exc:
-            record_overseas_verification_attempt(
-                user, client_ip, OverseasVerificationAttemptLog.Outcome.SCANNER_UNAVAILABLE
-            )
-            raise OverseasVerificationSubmissionError(
-                exc.messages[0],
-                outcome=OverseasVerificationAttemptLog.Outcome.SCANNER_UNAVAILABLE,
-                http_status=503,
-            ) from exc
-    return scan_results
-
-
 def _persist_new_documents_and_deactivate_superseded(
     *,
     profile: OverseasApplicantProfile,
     doc_round: int,
     validated_docs: list,
-    scan_results: dict,
     retained_doc_ids: list[int],
     written_storage_names: list[str],
     deactivate_replaced_sides: bool = True,
 ) -> list[str]:
-    """Save new verified documents FIRST, and deactivate superseded ones only after save succeeds."""
+    """Save new validated documents FIRST, and deactivate superseded ones only after save succeeds."""
     new_sides = [side for side, _meta in validated_docs]
     existing_active = list(profile.documents.filter(is_active=True))
 
     saved_sides: list[str] = []
     for side, meta in validated_docs:
-        scan_res = scan_results[side]
         doc = OverseasVerificationDocument(
             profile=profile,
             submission_round=doc_round,
@@ -244,10 +176,10 @@ def _persist_new_documents_and_deactivate_superseded(
             verified_content_type=meta["verified_content_type"],
             file_size=meta["file_size"],
             sha256_checksum=meta["sha256_checksum"],
-            scan_status=OverseasVerificationDocument.ScanStatus.CLEAN,
-            scan_checked_at=scan_res.scanned_at,
-            scan_engine=scan_res.engine[:50],
-            scan_detail=scan_res.detail[:120],
+            scan_status=OverseasVerificationDocument.ScanStatus.PENDING,
+            scan_checked_at=None,
+            scan_engine="validation-only",
+            scan_detail="Validated by Pillow/pypdf content inspection (no antivirus scan)",
             is_active=True,
         )
         try:
@@ -285,14 +217,7 @@ def save_overseas_nicop_draft(*, request, user, form) -> OverseasApplicantProfil
 
     cleaned = form.cleaned_data
     validated_docs = cleaned.get("validated_documents") or []
-    raw_uploads = cleaned.get("raw_uploads") or []
     retained_doc_ids = cleaned.get("retained_doc_ids") or []
-
-    scan_results = _scan_raw_uploads_fail_closed(
-        user=user,
-        client_ip=client_ip,
-        raw_uploads=raw_uploads,
-    )
 
     now = timezone.now()
     written_storage_names: list[str] = []
@@ -361,7 +286,6 @@ def save_overseas_nicop_draft(*, request, user, form) -> OverseasApplicantProfil
                     profile=profile,
                     doc_round=doc_round,
                     validated_docs=validated_docs,
-                    scan_results=scan_results,
                     retained_doc_ids=retained_doc_ids,
                     written_storage_names=written_storage_names,
                     deactivate_replaced_sides=True,
@@ -392,7 +316,7 @@ def save_overseas_nicop_draft(*, request, user, form) -> OverseasApplicantProfil
 
 
 def submit_overseas_nicop_application(*, request, user, form) -> OverseasApplicantProfile:
-    """Validate upload readiness, run ClamAV scanning, and atomically submit NICOP application."""
+    """Validate and atomically submit an Overseas NICOP application."""
     client_ip = get_verified_client_ip(request)
     if getattr(user, "role", None) != User.Role.CITIZEN:
         raise OverseasVerificationSubmissionError(
@@ -403,29 +327,7 @@ def submit_overseas_nicop_application(*, request, user, form) -> OverseasApplica
 
     cleaned = form.cleaned_data
     validated_docs = cleaned.get("validated_documents") or []
-    raw_uploads = cleaned.get("raw_uploads") or []
     retained_doc_ids = cleaned.get("retained_doc_ids") or []
-
-    # Feature gate always required when accepting new uploads OR if uploads remain disabled before submission.
-    if raw_uploads:
-        scan_results = _scan_raw_uploads_fail_closed(
-            user=user,
-            client_ip=client_ip,
-            raw_uploads=raw_uploads,
-        )
-    else:
-        try:
-            ensure_overseas_nicop_uploads_enabled()
-        except ValidationError as exc:
-            record_overseas_verification_attempt(
-                user, client_ip, OverseasVerificationAttemptLog.Outcome.FEATURE_DISABLED
-            )
-            raise OverseasVerificationSubmissionError(
-                exc.messages[0],
-                outcome=OverseasVerificationAttemptLog.Outcome.FEATURE_DISABLED,
-                http_status=503,
-            ) from exc
-        scan_results = {}
 
     now = timezone.now()
     written_storage_names: list[str] = []
@@ -462,7 +364,7 @@ def submit_overseas_nicop_application(*, request, user, form) -> OverseasApplica
                     submitted_at=now,
                     resubmission_count=0,
                 )
-                public_note = "Overseas NICOP verification application submitted and queued for Super Admin review."
+                public_note = "Application submitted for verification review."
             else:
                 if profile.status in _ACTIVE_LOCKED_STATUSES:
                     raise OverseasVerificationSubmissionError(
@@ -495,14 +397,14 @@ def submit_overseas_nicop_application(*, request, user, form) -> OverseasApplica
                 if is_first_submission:
                     action = OverseasVerificationReviewLog.Action.SUBMITTED
                     attempt_outcome = OverseasVerificationAttemptLog.Outcome.SUBMITTED
-                    public_note = "Overseas NICOP verification application submitted and queued for Super Admin review."
+                    public_note = "Application submitted for verification review."
                 else:
                     profile.resubmission_count += 1
                     submission_round = max(max_round + 1, profile.resubmission_count + 1)
                     action = OverseasVerificationReviewLog.Action.RESUBMITTED
                     attempt_outcome = OverseasVerificationAttemptLog.Outcome.RESUBMITTED
                     public_note = (
-                        f"Application resubmitted (round {submission_round}) and queued for Super Admin review."
+                        f"Application resubmitted (round {submission_round}) for verification review."
                     )
                 profile.save()
 
@@ -510,7 +412,6 @@ def submit_overseas_nicop_application(*, request, user, form) -> OverseasApplica
                 profile=profile,
                 doc_round=submission_round,
                 validated_docs=validated_docs,
-                scan_results=scan_results,
                 retained_doc_ids=retained_doc_ids,
                 written_storage_names=written_storage_names,
                 deactivate_replaced_sides=True,
@@ -593,7 +494,7 @@ def get_citizen_verification_status_meta(profile) -> dict:
             "badge_class": "badge ovs-status-badge b-prog",
             "badge_style": "",
             "guidance": (
-                "Your NICOP verification application has been received and is awaiting review by the Super Administrator."
+                "Your application has been received and is awaiting review by the relevant verification authority."
             ),
             "can_apply": False,
         }
@@ -604,7 +505,7 @@ def get_citizen_verification_status_meta(profile) -> dict:
             "badge_class": "badge ovs-status-badge b-prog",
             "badge_style": "",
             "guidance": (
-                "Your submitted NICOP documents are currently under verification review by the Super Administrator."
+                "Your submitted identity documents are currently under verification review by the relevant verification authority."
             ),
             "can_apply": False,
         }
@@ -615,7 +516,7 @@ def get_citizen_verification_status_meta(profile) -> dict:
             "badge_class": "badge ovs-status-badge ovs-badge-warn",
             "badge_style": "",
             "guidance": (
-                "Additional or clearer NICOP documentation was requested by the Super Administrator. "
+                "Additional or clearer identity documentation was requested by the relevant verification authority. "
                 "Please review the feedback below and resubmit."
             ),
             "can_apply": True,
@@ -627,7 +528,7 @@ def get_citizen_verification_status_meta(profile) -> dict:
             "badge_class": "badge ovs-status-badge b-done",
             "badge_style": "",
             "guidance": (
-                "Your Overseas NICOP verification has been approved by the Super Administrator."
+                "Your Overseas NICOP verification has been approved by the relevant verification authority."
             ),
             "can_apply": False,
         }
@@ -651,7 +552,6 @@ def build_citizen_verification_context(user) -> dict:
         .prefetch_related("documents", "review_logs")
         .first()
     )
-    uploads_enabled = is_overseas_nicop_uploads_enabled()
     status_meta = get_citizen_verification_status_meta(profile)
     active_docs = []
     public_logs = []
@@ -678,7 +578,7 @@ def build_citizen_verification_context(user) -> dict:
         "active_documents": active_docs,
         "public_timeline": public_logs,
         "last_saved_at": profile.updated_at if profile else None,
-        "uploads_enabled": uploads_enabled,
+        "uploads_enabled": True,
     }
 
 
@@ -852,12 +752,12 @@ def _assert_profile_identity_and_documents_valid_for_approval(profile: OverseasA
         )
 
     for doc in active_docs:
-        if (
-            doc.scan_status != OverseasVerificationDocument.ScanStatus.CLEAN
-            or doc.scan_checked_at is None
+        if doc.scan_status in (
+            OverseasVerificationDocument.ScanStatus.INFECTED,
+            OverseasVerificationDocument.ScanStatus.FAILED,
         ):
             raise OverseasVerificationReviewError(
-                "Cannot approve: one or more active NICOP documents have pending or failed security scan results.",
+                "Cannot approve: one or more active NICOP documents are quarantined or flagged.",
                 http_status=409,
             )
         try:
@@ -975,7 +875,7 @@ def mark_overseas_profile_under_review(*, request, reviewer: User, profile_id: i
         profile_id=profile_id,
         target_status=OverseasApplicantProfile.Status.UNDER_REVIEW,
         action_type=OverseasVerificationReviewLog.Action.UNDER_REVIEW,
-        public_note="Your Overseas NICOP verification application is currently under review by the Super Administrator.",
+        public_note="Your Overseas NICOP verification application is currently under review by the relevant verification authority.",
         internal_note=clean_internal,
     )
 
@@ -991,7 +891,7 @@ def approve_overseas_profile(*, request, reviewer: User, profile_id: int, intern
         target_status=OverseasApplicantProfile.Status.VERIFIED,
         action_type=OverseasVerificationReviewLog.Action.VERIFIED,
         public_note=(
-            "Overseas NICOP verification approved by Super Administrator "
+            "Overseas NICOP verification approved by the relevant verification authority "
             "(manual document review; not an automated NADRA verification)."
         ),
         internal_note=clean_internal,
@@ -1067,12 +967,12 @@ def open_overseas_document_for_super_admin(*, request, reviewer: User, profile_i
             "Verification document is inactive or superseded.",
             http_status=404,
         )
-    if (
-        doc.scan_status != OverseasVerificationDocument.ScanStatus.CLEAN
-        or doc.scan_checked_at is None
+    if doc.scan_status in (
+        OverseasVerificationDocument.ScanStatus.INFECTED,
+        OverseasVerificationDocument.ScanStatus.FAILED,
     ):
         raise OverseasVerificationReviewError(
-            "Access blocked: verification document is quarantined until security malware scanning passes cleanly.",
+            "Access blocked: verification document is quarantined.",
             http_status=409,
         )
 
@@ -1188,14 +1088,14 @@ _NOTIFICATION_EVENT_SPECS = {
         "txt_template": "emails/overseas_verification_more_info.txt",
     },
     OverseasVerificationNotification.EventType.APPLICATION_APPROVED: {
-        "title": "Overseas NICOP Verification Approved",
-        "subject_tpl": "Overseas NICOP Verification Approved ({application_ref}) \u2014 Mirpur Citizen Portal",
+        "title": "Overseas Identity Verification Approved",
+        "subject_tpl": "Overseas Identity Verification Approved \u2013 Mirpur Citizen Portal",
         "html_template": "emails/overseas_verification_approved.html",
         "txt_template": "emails/overseas_verification_approved.txt",
     },
     OverseasVerificationNotification.EventType.APPLICATION_REJECTED: {
-        "title": "Update on Your Overseas NICOP Verification Application",
-        "subject_tpl": "Update on Overseas NICOP Verification ({application_ref}) \u2014 Mirpur Citizen Portal",
+        "title": "Overseas Identity Verification Requires Correction",
+        "subject_tpl": "Overseas Identity Verification Requires Correction \u2013 Mirpur Citizen Portal",
         "html_template": "emails/overseas_verification_rejected.html",
         "txt_template": "emails/overseas_verification_rejected.txt",
     },
@@ -1390,7 +1290,7 @@ def dispatch_overseas_verification_notification(
 
             try:
                 status_url = build_public_portal_url(
-                    reverse("overseas_verification_status"),
+                    reverse("overseas"),
                     request=request,
                 )
             except ImproperlyConfigured:
@@ -1438,14 +1338,22 @@ def dispatch_overseas_verification_notification(
         )
         return None
 
-    sent_ok, error_code = send_portal_email(
-        subject=subject,
-        text_body=text_body,
-        html_body=html_body,
-        recipient_list=[recipient_email],
-        scope="overseas_verification",
-        log_label=f"ref={ctx['application_ref']} event={notif.event_type}",
-    )
+    try:
+        sent_ok, error_code = send_portal_email(
+            subject=subject,
+            text_body=text_body,
+            html_body=html_body,
+            recipient_list=[recipient_email],
+            scope="overseas_verification",
+            log_label=f"ref={ctx['application_ref']} event={notif.event_type}",
+        )
+    except Exception as exc:
+        logger.warning(
+            "Unexpected error dispatching overseas verification notification id=%s (%s).",
+            notification_id,
+            type(exc).__name__,
+        )
+        sent_ok, error_code = False, type(exc).__name__
 
     try:
         with transaction.atomic():

@@ -1,14 +1,14 @@
 {% extends "emails/overseas_verification_base.html" %}
 {% block email_body %}
 <p style="margin:0 0 14px; font-size:14.5px; line-height:1.6;">
-  Your Overseas NICOP Verification application (<strong>{{ application_ref }}</strong>) was rejected during manual Super Administrator review. Your current status is <strong>{{ status_label }}</strong>.
+  Your Overseas NICOP identity verification application (<strong>{{ application_ref }}</strong>) could not be approved following manual review by the relevant verification authority and requires correction. Your current status is <strong>{{ status_label }}</strong>.
 </p>
 <div style="margin:14px 0; padding:12px 16px; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #dc2626; border-radius:6px; font-size:14px; line-height:1.55; color:#7f1d1d;">
   <strong>Reason Provided:</strong><br>
   {{ public_message }}
 </div>
 <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#374151;">
-  Where permitted, you may sign in to your Overseas Verification page to address the feedback and submit corrected NICOP documentation. Existing complaint submissions remain available regardless of verification status.
+  Please sign in to the Overseas Kashmiris Portal to review this feedback, correct your information or NICOP documents, and resubmit for review. Domestic citizen complaint submissions remain available independently; access to the Overseas Complaint Service requires approved overseas identity verification.
 </p>
 {% endblock %}
 

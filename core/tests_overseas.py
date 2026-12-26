@@ -6,6 +6,7 @@ from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from core.forms import OverseasComplaintForm
 from core.models import (
@@ -14,6 +15,7 @@ from core.models import (
     ComplaintAuditLog,
     ComplaintCategory,
     Department,
+    OverseasApplicantProfile,
     OverseasComplaintDetails,
     Tehsil,
     User,
@@ -133,6 +135,25 @@ class OverseasComplaintPortalTests(TestCase):
             tehsil="Mirpur",
             is_staff=True,
         )
+        self.super_admin = User.objects.create_superuser(
+            cnic="8220170000099",
+            full_name="Super Admin Overseas Test",
+            phone="03007000099",
+            email="superadmin.overseas.test@example.com",
+            password="AdminPassword123!",
+        )
+        # Approved overseas verification profile for self.citizen so State D complaint tests exercise unlocked flow;
+        # self.other_citizen remains unverified to validate Phase O-1 gating.
+        self.citizen_overseas_profile = OverseasApplicantProfile.objects.create(
+            user=self.citizen,
+            status=OverseasApplicantProfile.Status.VERIFIED,
+            declared_country="United Kingdom",
+            declared_city="Birmingham",
+            submission_mode=OverseasApplicantProfile.SubmissionMode.FRONT_AND_BACK,
+            submitted_at=timezone.now(),
+            reviewed_by=self.super_admin,
+            reviewed_at=timezone.now(),
+        )
         self.other_tehsildar = User.objects.create_user(
             cnic="8220170000005",
             full_name="Tehsildar Dadyal Overseas Test",
@@ -197,19 +218,21 @@ class OverseasComplaintPortalTests(TestCase):
         resp_staff = staff_client.get(reverse("overseas"))
         self.assertEqual(resp_staff.status_code, 403)
 
-        # Verified citizen gets form with read-only name, privacy-safe confirmation, & DB options
+        # Approved citizen gets State D unlocked form with read-only name & DB options
         self._login_user(self.citizen)
         resp_ok = self.client.get(reverse("overseas"))
         self.assertEqual(resp_ok.status_code, 200)
         html = resp_ok.content.decode()
         self.assertNotIn("data-preview-form", html)
         self.assertNotIn("preview.js", html)
+        self.assertIn("Overseas Kashmiris Portal", html)
+        self.assertIn("Overseas Identity Verified Successfully", html)
+        self.assertIn("Verification Status: Approved", html)
         self.assertIn('id="overseasComplaintForm"', html)
         self.assertIn(self.citizen.full_name, html)
         self.assertIn("readonly", html)
         self.assertIn('aria-readonly="true"', html)
-        self.assertIn("Citizen Account Confirmed:", html)
-        self.assertIn("does not mean your Overseas NICOP verification has been approved.", html)
+        self.assertIn("Overseas Identity Approved:", html)
         # Complete CNIC must NOT be exposed anywhere on the form page
         self.assertNotIn(self.citizen.cnic, html)
         self.assertIn(self.citizen.phone, html)
@@ -219,6 +242,18 @@ class OverseasComplaintPortalTests(TestCase):
         self.assertNotIn(self.ac_inactive.name, html)
         self.assertNotIn(self.cat_inactive.name, html)
         self.assertIn("ac-tehsil-dropdown.js", html)
+
+        # Citizen without approved overseas verification sees State A verification prompt, NOT complaint form,
+        # and forged complaint POST is rejected with 403.
+        other_client = self._login_user(self.other_citizen, Client())
+        resp_unapproved = other_client.get(reverse("overseas"))
+        self.assertEqual(resp_unapproved.status_code, 200)
+        unapproved_html = resp_unapproved.content.decode()
+        self.assertIn("Verify Your Overseas Identity", unapproved_html)
+        self.assertNotIn('id="overseasComplaintForm"', unapproved_html)
+        resp_forged = other_client.post(reverse("overseas"), self._valid_overseas_payload())
+        self.assertEqual(resp_forged.status_code, 403)
+        self.assertEqual(Complaint.objects.count(), 0)
 
     def test_valid_overseas_submission_creates_complaint_details_audit_and_preserves_user(self):
         """Valid POST saves OVERSEAS complaint, OverseasComplaintDetails, initial audit log, and leaves User intact."""

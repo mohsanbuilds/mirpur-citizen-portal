@@ -8,9 +8,9 @@ Your updated Overseas NICOP Verification submission (Round {{ submission_round }
 Application Reference: {{ application_ref }}
 Current Status: {{ status_label }}
 
-Your updated documents are now queued for manual review by an authorized Super Administrator.
+Your updated documents are now queued for manual review by the relevant verification authority.
 
-Check your Overseas Verification status at:
+Open the Overseas Kashmiris Portal at:
 {{ status_url }}
 
 Please do not reply to this email with identity documents.

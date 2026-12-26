@@ -86,7 +86,7 @@
     <div>
       <h2 style="margin:0 0 4px 0; color:var(--g8); font-size:22px;">Overseas NICOP Verification</h2>
       <p style="margin:0; color:var(--m); font-size:14px;">
-        Version 1 verification supports 13-digit NADRA NICOP / Smart NICOP documents reviewed by the Super Administrator.
+        Version 1 verification supports 13-digit NADRA NICOP / Smart NICOP documents reviewed by the relevant verification authority.
       </p>
     </div>
     <span class="{{ status_meta.badge_class }}">
@@ -100,13 +100,6 @@
         {{ message }}
       </div>
     {% endfor %}
-  {% endif %}
-
-  {% if not uploads_enabled or not scanner_ready %}
-    <div class="ovs-banner-warn" role="status">
-      <strong>Document Uploads Temporarily Unavailable:</strong>
-      Identity-document uploads are temporarily unavailable because the required security scanning service is not ready. You can still view your status and continue submitting complaints normally.
-    </div>
   {% endif %}
 
   <div class="note" style="margin-top:12px;">
@@ -169,15 +162,9 @@
 
   <div style="margin-top:20px; display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
     {% if status_meta.can_apply %}
-      {% if uploads_enabled and scanner_ready %}
-        <a href="{% url 'overseas_verification_apply' %}" class="btn">
-          {% if profile and profile.status == 'DRAFT' %}Resume Draft Application{% elif profile %}Resubmit NICOP Verification{% else %}Apply for NICOP Verification{% endif %}
-        </a>
-      {% else %}
-        <a href="{% url 'overseas_verification_apply' %}" class="btn btn-outline">
-          {% if profile and profile.status == 'DRAFT' %}View / Edit Draft (Uploads Disabled){% else %}View Application Form (Uploads Disabled){% endif %}
-        </a>
-      {% endif %}
+      <a href="{% url 'overseas_verification_apply' %}" class="btn">
+        {% if profile and profile.status == 'DRAFT' %}Resume Draft Application{% elif profile %}Resubmit NICOP Verification{% else %}Apply for NICOP Verification{% endif %}
+      </a>
     {% endif %}
     <a href="{% url 'overseas' %}" class="btn btn-outline">Go to Overseas Complaint Portal</a>
   </div>
@@ -194,7 +181,7 @@
             <th>Filename</th>
             <th>Type</th>
             <th>Size</th>
-            <th>Security Scan</th>
+            <th>Validation</th>
             <th>Uploaded</th>
             <th>Action</th>
           </tr>
@@ -206,13 +193,13 @@
               <td>{{ doc.original_filename }}</td>
               <td>{{ doc.verified_content_type }}</td>
               <td>{{ doc.file_size|filesizeformat }}</td>
-              <td>{{ doc.get_scan_status_display }}</td>
+              <td>{% if doc.scan_status in 'INFECTED FAILED' %}Quarantined{% else %}Format &amp; Content Validated{% endif %}</td>
               <td>{{ doc.uploaded_at|date:"d M Y, h:i A" }}</td>
               <td>
-                {% if doc.scan_status == 'CLEAN' %}
-                  <a href="{% url 'overseas_verification_document_download' doc.id %}" class="btn btn-sm btn-outline">Download</a>
-                {% else %}
+                {% if doc.scan_status in 'INFECTED FAILED' %}
                   <span style="font-size:12px; color:#92400E;">Quarantined</span>
+                {% else %}
+                  <a href="{% url 'overseas_verification_document_download' doc.id %}" class="btn btn-sm btn-outline">Download</a>
                 {% endif %}
               </td>
             </tr>
