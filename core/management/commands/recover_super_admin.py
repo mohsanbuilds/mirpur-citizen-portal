@@ -10,13 +10,19 @@ from core.models import AdminAuditLog, User, normalize_cnic, normalize_email_add
 
 
 def _invalidate_sessions_for_user(user_id: int) -> int:
-    """Terminate all active sessions belonging to user_id."""
+    """Terminate all active and pending 2FA sessions belonging to user_id."""
     removed = 0
-    uid_str = str(user_id)
+    uid_int = int(user_id)
+    uid_str = str(uid_int)
     for session_obj in Session.objects.filter(expire_date__gte=timezone.now()):
         try:
             data = session_obj.get_decoded()
-            if str(data.get("_auth_user_id")) == uid_str:
+            pending_cit = data.get("_citizen_otp_pending")
+            pending_staff = data.get("_staff_otp_pending")
+            matches_auth = str(data.get("_auth_user_id")) == uid_str
+            matches_cit = isinstance(pending_cit, dict) and pending_cit.get("user_id") == uid_int
+            matches_staff = isinstance(pending_staff, dict) and pending_staff.get("user_id") == uid_int
+            if matches_auth or matches_cit or matches_staff:
                 session_obj.delete()
                 removed += 1
         except Exception:

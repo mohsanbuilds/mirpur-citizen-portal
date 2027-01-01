@@ -188,6 +188,7 @@ class NoCacheProtectedMiddleware:
             "/track/",
             "/profile/",
             "/overseas/",
+            "/login/otp/",
             "/staff/",
             "/portal-admin/",
             "/protected-files/",

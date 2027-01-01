@@ -1,0 +1,163 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Authenticator Verification | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/auth.css' %}">
+  <script src="{% static 'js/csrf-sync.js' %}"></script>
+  <style>
+    .staff-2fa-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #e8f5ec;
+      color: #0f5a2c;
+      border: 1px solid #b7dfc3;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .staff-2fa-info {
+      background: #f5fbf7;
+      border: 1px solid #b7dfc3;
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin: 14px 0 18px;
+      font-size: 13.5px;
+      color: #1d2b22;
+      line-height: 1.55;
+    }
+    .staff-2fa-input {
+      text-align: center;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .staff-cancel-btn {
+      background: none;
+      border: none;
+      color: #14703a;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      padding: 4px 0;
+      text-decoration: underline;
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body class="auth-body">
+  <div class="auth-wrapper">
+    <div class="auth-container">
+      <section class="auth-brand-side" aria-label="Official Staff Two-Factor Security">
+        <div class="auth-crest-wrap">
+          <img src="{% static 'assets/kashmir-logo.png' %}" alt="Office of the Deputy Commissioner Logo">
+        </div>
+        <p class="auth-brand-welcome">Official Staff Security</p>
+        <h1 class="auth-brand-title">District Administration Portal</h1>
+        <p class="auth-brand-desc">
+          Office of the Deputy Commissioner, District Mirpur<br>
+          Two-Factor Authenticator Verification
+        </p>
+
+        <ul class="auth-brand-features">
+          <li>
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+            <span>Mandatory TOTP verification for {{ staff_role_display }}</span>
+          </li>
+          <li>
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+            <span>Single-use backup recovery codes supported</span>
+          </li>
+        </ul>
+      </section>
+
+      <main class="auth-card-side">
+        <div class="auth-card">
+          <header class="auth-header">
+            <span class="staff-2fa-badge">Step 2 of Staff Sign In</span>
+            <h2 class="auth-title">Authenticator Verification</h2>
+            <p class="auth-subtitle">{{ staff_role_display }} ({{ masked_cnic }})</p>
+          </header>
+
+          {% if error_message %}
+          <div class="auth-alert auth-alert-error" role="alert">
+            <div>{{ error_message }}</div>
+          </div>
+          {% endif %}
+
+          {% if messages %}
+          {% for msg in messages %}
+          <div class="auth-alert auth-alert-info" role="status">
+            <div>{{ msg }}</div>
+          </div>
+          {% endfor %}
+          {% endif %}
+
+          <div class="staff-2fa-info">
+            Enter the current <strong>6-digit code</strong> from your authenticator app (such as Google Authenticator, Microsoft Authenticator, or Aegis), or enter one unused emergency <strong>recovery code</strong>.
+          </div>
+
+          <form method="POST" action="{% url 'staff_login_totp_verify' %}" id="staffVerifyTotpForm" class="auth-form" novalidate>
+            {% csrf_token %}
+            <div class="auth-field">
+              <label for="id_staff_2fa_code" class="auth-label">
+                <span>Authenticator or Recovery Code</span>
+                <span class="required" aria-hidden="true">*</span>
+              </label>
+              <div class="auth-input-wrapper">
+                <input
+                  type="text"
+                  id="id_staff_2fa_code"
+                  name="code"
+                  class="auth-input staff-2fa-input {% if form.code.errors %}has-error{% endif %}"
+                  placeholder="6-digit code or XXXX-XXXX-XXXX"
+                  autocomplete="one-time-code"
+                  autofocus
+                  required
+                >
+              </div>
+              <small class="field-helper">Codes are single-use and time-sensitive.</small>
+              {% if form.code.errors %}
+                <small class="field-error-msg" style="display:block;">{{ form.code.errors.0 }}</small>
+              {% endif %}
+            </div>
+
+            <button type="submit" class="auth-submit-btn" id="staffTotpVerifyBtn"
+              style="background: linear-gradient(135deg, #0f5a2c 0%, #0b3d1f 100%);">
+              Verify &amp; Sign In
+            </button>
+          </form>
+
+          <footer class="auth-card-footer">
+            <form method="POST" action="{% url 'staff_login_totp_cancel' %}" style="margin-bottom:8px;">
+              {% csrf_token %}
+              <button type="submit" class="staff-cancel-btn" id="staffTotpCancelBtn">
+                Cancel &amp; Return to Staff Sign In
+              </button>
+            </form>
+            <div>
+              <a href="{% url 'home' %}" class="auth-home-link">
+                &larr; View Portal Homepage
+              </a>
+            </div>
+          </footer>
+        </div>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
+

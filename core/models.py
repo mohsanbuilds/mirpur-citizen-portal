@@ -1,5 +1,13 @@
+from base64 import b32encode
+from binascii import unhexlify
+from datetime import timedelta
 import re
 import secrets
+import time
+from urllib.parse import quote, urlencode
+
+from django.conf import settings
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import (
     AbstractBaseUser,
     BaseUserManager,
@@ -10,7 +18,17 @@ from django.core.validators import validate_email as django_validate_email
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
+from django_otp.models import Device, ThrottlingMixin, TimestampMixin
+from django_otp.oath import TOTP
+from django_otp.util import hex_validator, random_hex
 
+from .otp_crypto import (
+    compute_citizen_email_otp_digest,
+    decrypt_totp_secret,
+    encrypt_totp_secret,
+    is_encrypted_totp_payload,
+    verify_citizen_email_otp_digest,
+)
 from .storage import (
     NICOP_IMAGE_MAX_BYTES,
     NICOP_PDF_MAX_BYTES,
@@ -1202,6 +1220,10 @@ class AdminAuditLog(models.Model):
         CATEGORY_DEACTIVATED = "CATEGORY_DEACTIVATED", "Complaint Type Hidden"
         CATEGORY_REACTIVATED = "CATEGORY_REACTIVATED", "Complaint Type Activated"
         CATEGORY_DELETED = "CATEGORY_DELETED", "Complaint Type Deleted"
+        MFA_ENROLL_AUTHORIZED = "MFA_ENROLL_AUTHORIZED", "MFA Enrollment Authorized"
+        MFA_ENROLLED = "MFA_ENROLLED", "MFA Authenticator Enrolled"
+        MFA_RESET = "MFA_RESET", "MFA Authenticator Reset"
+        MFA_RECOVERY_CODE_USED = "MFA_RECOVERY_CODE_USED", "MFA Recovery Code Used"
 
     # Subject officer whose account was affected
     subject = models.ForeignKey(
@@ -2076,3 +2098,391 @@ class OverseasVerificationNotification(models.Model):
 
     def __str__(self):
         return f"{self.event_type} r{self.submission_round} ({self.status})"
+
+
+# ---------------------------------------------------------------------------
+# Two-Factor Authentication (2FA) Foundation Models (Stage 1)
+# ---------------------------------------------------------------------------
+
+
+def _default_otp_expiry():
+    seconds = max(60, int(getattr(settings, "OTP_EMAIL_EXPIRY_SECONDS", 300) or 300))
+    return timezone.now() + timedelta(seconds=seconds)
+
+
+class EncryptedTOTPDevice(TimestampMixin, ThrottlingMixin, Device):
+    """RFC 6238 TOTP authenticator device built on django-otp with Fernet-encrypted seed storage.
+
+    Reuses django_otp.models.Device, TimestampMixin, ThrottlingMixin, and django_otp.oath.TOTP
+    while storing only authenticated ciphertext ('fernet:v1:...') in PostgreSQL instead of
+    plaintext hex secrets.
+    """
+
+    encrypted_key = models.TextField(
+        help_text="Fernet-encrypted hex TOTP seed (never stored in plaintext).",
+    )
+    step = models.PositiveSmallIntegerField(
+        default=30,
+        help_text="The time step in seconds.",
+    )
+    t0 = models.BigIntegerField(
+        default=0,
+        help_text="The Unix time at which to begin counting steps.",
+    )
+    digits = models.PositiveSmallIntegerField(
+        choices=[(6, 6)],
+        default=6,
+        help_text="The number of digits to expect in a token.",
+    )
+    tolerance = models.PositiveSmallIntegerField(
+        default=1,
+        help_text="The number of time steps in the past or future to allow.",
+    )
+    drift = models.SmallIntegerField(
+        default=0,
+        help_text="The number of time steps the prover is known to deviate from our clock.",
+    )
+    last_t = models.BigIntegerField(
+        default=-1,
+        help_text="Time step of the latest verified token (prevents replay within the same step).",
+    )
+
+    class Meta(Device.Meta):
+        verbose_name = "Encrypted TOTP Device"
+        verbose_name_plural = "Encrypted TOTP Devices"
+        indexes = [
+            models.Index(fields=["user", "confirmed"]),
+        ]
+
+    @classmethod
+    def create_for_user(
+        cls,
+        *,
+        user,
+        name: str = "Authenticator",
+        confirmed: bool = False,
+        secret_hex: str | None = None,
+    ) -> "EncryptedTOTPDevice":
+        """Provision a device using either a random 20-byte hex secret or supplied hex vector, encrypted at rest."""
+        raw_hex = secret_hex if secret_hex is not None else random_hex(20)
+        hex_validator()(raw_hex)
+        encrypted_payload = encrypt_totp_secret(raw_hex)
+        return cls.objects.create(
+            user=user,
+            name=name,
+            confirmed=confirmed,
+            encrypted_key=encrypted_payload,
+        )
+
+    def set_raw_secret(self, secret_hex: str) -> None:
+        """Encrypt and stage a hex secret on the unsaved/in-memory instance without storing plaintext."""
+        hex_validator()(secret_hex)
+        self.encrypted_key = encrypt_totp_secret(secret_hex)
+
+    def save(self, *args, **kwargs):
+        if not self.encrypted_key:
+            self.encrypted_key = encrypt_totp_secret(random_hex(20))
+        elif not is_encrypted_totp_payload(self.encrypted_key):
+            raise ValidationError(
+                "EncryptedTOTPDevice.encrypted_key must hold an authenticated encrypted payload, never plaintext."
+            )
+        super().save(*args, **kwargs)
+
+    @property
+    def bin_key(self) -> bytes:
+        """Decrypt the stored Fernet envelope on demand and return binary TOTP key bytes."""
+        hex_secret = decrypt_totp_secret(self.encrypted_key)
+        return unhexlify(hex_secret.encode("ascii"))
+
+    def verify_token(self, token) -> bool:
+        """Verify a 6-digit TOTP token with django-otp replay protection and exponential throttling."""
+        # Decrypt first so missing or wrong OTP_ENCRYPTION_KEY always fails closed before
+        # modifying throttling counters or accepting tokens.
+        key = self.bin_key
+
+        verify_allowed, _ = self.verify_is_allowed()
+        if not verify_allowed:
+            return False
+
+        raw_str = str(token or "").strip()
+        if not re.fullmatch(r"[0-9]{6}", raw_str):
+            self.throttle_increment(commit=True)
+            return False
+
+        token_int = int(raw_str)
+        otp_sync = bool(getattr(settings, "OTP_TOTP_SYNC", True))
+
+        totp = TOTP(key, self.step, self.t0, self.digits, self.drift)
+        totp.time = time.time()
+
+        verified = totp.verify(token_int, self.tolerance, self.last_t + 1)
+        if verified:
+            self.last_t = totp.t()
+            if otp_sync:
+                self.drift = totp.drift
+            self.throttle_reset(commit=False)
+            self.set_last_used_timestamp(commit=False)
+            self.save()
+        else:
+            self.throttle_increment(commit=True)
+
+        return verified
+
+    def get_throttle_factor(self) -> int:
+        return max(1, int(getattr(settings, "OTP_TOTP_THROTTLE_FACTOR", 1) or 1))
+
+    @property
+    def config_url(self) -> str:
+        """Generate an otpauth:// URI transiently in memory for enrollment QR rendering (never logged)."""
+        label = str(self.user.get_username())
+        params = {
+            "secret": b32encode(self.bin_key).decode("ascii"),
+            "algorithm": "SHA1",
+            "digits": self.digits,
+            "period": self.step,
+        }
+        urlencoded_params = urlencode(params)
+        issuer = str(getattr(settings, "OTP_TOTP_ISSUER", "Mirpur Citizen Portal") or "").replace(":", "").strip()
+        if issuer:
+            label = f"{issuer}:{label}"
+            urlencoded_params += f"&issuer={quote(issuer)}"
+        return f"otpauth://totp/{quote(label)}?{urlencoded_params}"
+
+    def __str__(self) -> str:
+        return f"EncryptedTOTPDevice(id={self.pk}, user_id={self.user_id}, confirmed={self.confirmed})"
+
+    def __repr__(self) -> str:
+        return (
+            f"<EncryptedTOTPDevice id={self.pk} user_id={self.user_id} "
+            f"confirmed={self.confirmed} name={self.name!r}>"
+        )
+
+
+class CitizenLoginOTPChallenge(models.Model):
+    """Stores a single-use, expiring keyed-HMAC digest for citizen email login OTP verification."""
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="login_otp_challenges",
+    )
+    salt = models.CharField(max_length=32)
+    code_digest = models.CharField(max_length=64, db_index=True)
+    expires_at = models.DateTimeField(default=_default_otp_expiry, db_index=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+    superseded_at = models.DateTimeField(null=True, blank=True)
+    locked_at = models.DateTimeField(null=True, blank=True)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
+    request_ip = models.GenericIPAddressField(null=True, blank=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "Citizen Login OTP Challenge"
+        verbose_name_plural = "Citizen Login OTP Challenges"
+        indexes = [
+            models.Index(fields=["user", "used_at", "superseded_at", "expires_at"]),
+        ]
+
+    @classmethod
+    def create_challenge(
+        cls,
+        *,
+        user: User,
+        raw_code: str,
+        expires_at=None,
+        request_ip: str | None = None,
+    ) -> "CitizenLoginOTPChallenge":
+        """Hash raw_code with OTP_EMAIL_HASH_KEY + per-challenge random salt and persist only the digest."""
+        if not user or not user.pk:
+            raise ValidationError("A saved user account is required to issue an OTP challenge.")
+        salt = secrets.token_hex(16)
+        digest = compute_citizen_email_otp_digest(raw_code, user_id=user.pk, salt=salt)
+        return cls.objects.create(
+            user=user,
+            salt=salt,
+            code_digest=digest,
+            expires_at=expires_at or _default_otp_expiry(),
+            request_ip=request_ip,
+        )
+
+    @property
+    def is_expired(self) -> bool:
+        return timezone.now() > self.expires_at
+
+    @property
+    def is_active(self) -> bool:
+        return (
+            self.used_at is None
+            and self.superseded_at is None
+            and self.locked_at is None
+            and not self.is_expired
+        )
+
+    def matches_code(self, raw_code: str) -> bool:
+        return verify_citizen_email_otp_digest(
+            raw_code,
+            user_id=self.user_id,
+            salt=self.salt,
+            expected_digest=self.code_digest,
+        )
+
+    def clean(self):
+        super().clean()
+        if not re.fullmatch(r"^[0-9a-f]{64}$", str(self.code_digest or "")):
+            raise ValidationError("CitizenLoginOTPChallenge.code_digest must be a 64-character HMAC-SHA256 hex digest.")
+
+    def __str__(self) -> str:
+        state = (
+            "used"
+            if self.used_at is not None
+            else (
+                "superseded"
+                if self.superseded_at is not None
+                else ("locked" if self.locked_at is not None else "active")
+            )
+        )
+        return f"CitizenLoginOTPChallenge(id={self.pk}, user_id={self.user_id}, state={state})"
+
+    def __repr__(self) -> str:
+        return f"<CitizenLoginOTPChallenge id={self.pk} user_id={self.user_id} failed={self.failed_attempts}>"
+
+
+class CitizenLoginOTPSendLog(models.Model):
+    """Database rate-limiting and reservation log for citizen email OTP sends."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending Delivery"
+        DELIVERED = "DELIVERED", "Delivered"
+        FAILED = "FAILED", "Delivery Failed"
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="login_otp_send_logs",
+    )
+    ip_address = models.GenericIPAddressField(db_index=True)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    was_delivered = models.BooleanField(default=False, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "Citizen Login OTP Send Log"
+        verbose_name_plural = "Citizen Login OTP Send Logs"
+        indexes = [
+            models.Index(fields=["user", "created_at"]),
+            models.Index(fields=["ip_address", "created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return (
+            f"CitizenLoginOTPSendLog(user_id={self.user_id}, "
+            f"status={self.status}, delivered={self.was_delivered})"
+        )
+
+
+class StaffTwoFactorConfig(models.Model):
+    """Tracks TOTP enrollment authorization, completion, and reset state for staff roles."""
+
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name="staff_two_factor_config",
+    )
+    enrollment_required = models.BooleanField(default=True, db_index=True)
+    enrollment_authorized = models.BooleanField(default=False, db_index=True)
+    enrollment_authorized_at = models.DateTimeField(null=True, blank=True)
+    enrollment_authorized_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="authorized_staff_2fa_configs",
+    )
+    enrolled_at = models.DateTimeField(null=True, blank=True)
+    last_verified_at = models.DateTimeField(null=True, blank=True)
+    last_reset_at = models.DateTimeField(null=True, blank=True)
+    last_reset_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reset_staff_2fa_configs",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Staff Two-Factor Config"
+        verbose_name_plural = "Staff Two-Factor Configs"
+
+    def clean(self):
+        super().clean()
+        if self.user_id and getattr(self.user, "role", None) == User.Role.CITIZEN:
+            raise ValidationError("StaffTwoFactorConfig applies only to staff roles.")
+
+    def __str__(self) -> str:
+        return (
+            f"StaffTwoFactorConfig(user_id={self.user_id}, "
+            f"authorized={self.enrollment_authorized}, enrolled={self.enrolled_at is not None})"
+        )
+
+
+class StaffRecoveryCode(models.Model):
+    """Single-use emergency recovery code stored strictly as a salted PBKDF2 password hash."""
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="staff_recovery_codes",
+    )
+    code_digest = models.CharField(max_length=128)
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        verbose_name = "Staff Recovery Code"
+        verbose_name_plural = "Staff Recovery Codes"
+        indexes = [
+            models.Index(fields=["user", "used_at"]),
+        ]
+
+    @staticmethod
+    def normalize_code(raw_code: str) -> str:
+        return re.sub(r"[^A-Za-z0-9]", "", str(raw_code or "")).upper()
+
+    @classmethod
+    def create_with_code(cls, *, user: User, raw_code: str) -> "StaffRecoveryCode":
+        normalized = cls.normalize_code(raw_code)
+        if len(normalized) < 8:
+            raise ValidationError("Recovery code must contain at least 8 alphanumeric characters.")
+        return cls.objects.create(
+            user=user,
+            code_digest=make_password(normalized),
+        )
+
+    @property
+    def is_used(self) -> bool:
+        return self.used_at is not None
+
+    def matches_code(self, raw_code: str) -> bool:
+        normalized = self.normalize_code(raw_code)
+        if not normalized or not self.code_digest:
+            return False
+        return check_password(normalized, self.code_digest)
+
+    def __str__(self) -> str:
+        return f"StaffRecoveryCode(id={self.pk}, user_id={self.user_id}, used={self.is_used})"
+
+    def __repr__(self) -> str:
+        return f"<StaffRecoveryCode id={self.pk} user_id={self.user_id} used={self.is_used}>"

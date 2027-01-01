@@ -65,7 +65,7 @@
               <div>{{ error_message }}</div>
               {% if show_verification_route %}
               <div style="margin-top:8px;">
-                <a href="{% url 'verify_email_pending' %}" style="color:#0f5a2c; font-weight:700; text-decoration:underline;">
+                <a href="{% url 'verify_email_pending' %}{{ verification_route_query|default:'' }}" style="color:#0f5a2c; font-weight:700; text-decoration:underline;">
                   Go to Email Verification Page &rarr;
                 </a>
               </div>

@@ -1,0 +1,16 @@
+Mirpur Citizen Portal — Citizen Login Verification Code
+
+Dear {{ full_name }},
+
+Your citizen login verification code for the Mirpur Citizen Portal ({{ masked_email }}) is:
+
+{{ otp_code }}
+
+This code expires after {{ expiry_minutes }} minutes and can only be used once. Do not share this code with anyone.
+
+If you did not attempt to sign in, please ignore this email and secure your account password immediately.
+
+Regards,
+Mirpur Citizen Portal
+Office of the Deputy Commissioner, Mirpur
+

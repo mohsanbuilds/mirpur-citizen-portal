@@ -14,6 +14,9 @@ urlpatterns = [
 
     # Citizen Authentication
     path("login/", views.login_view, name="login"),
+    path("login/otp/", views.citizen_login_otp_verify_view, name="citizen_login_otp_verify"),
+    path("login/otp/resend/", views.citizen_login_otp_resend_view, name="citizen_login_otp_resend"),
+    path("login/otp/cancel/", views.citizen_login_otp_cancel_view, name="citizen_login_otp_cancel"),
     path("register/", views.register_view, name="register"),
     path("logout/", views.logout_view, name="logout"),
     path("forgot-password/", views.citizen_forgot_password_view, name="citizen_forgot_password"),
@@ -51,6 +54,9 @@ urlpatterns = [
 
     # Staff Authentication & Routing
     path("staff/login/", views.staff_login_view, name="staff_login"),
+    path("staff/login/verify/", views.staff_login_totp_verify_view, name="staff_login_totp_verify"),
+    path("staff/login/enroll/", views.staff_login_totp_enroll_view, name="staff_login_totp_enroll"),
+    path("staff/login/cancel/", views.staff_login_totp_cancel_view, name="staff_login_totp_cancel"),
     path("staff/logout/", views.staff_logout_view, name="staff_logout"),
     path("staff/dashboard/", views.staff_dashboard_router, name="staff_dashboard"),
     path("staff/change-password/", views.staff_change_password_view, name="staff_change_password"),
@@ -152,6 +158,8 @@ urlpatterns = [
     path("portal-admin/officers/<int:user_id>/edit/", views.officer_edit_view, name="officer_edit"),
     path("portal-admin/officers/<int:user_id>/toggle-status/", views.officer_toggle_status_view, name="officer_toggle_status"),
     path("portal-admin/officers/<int:user_id>/reset-password/", views.officer_reset_password_view, name="officer_reset_password"),
+    path("portal-admin/officers/<int:user_id>/authorize-2fa/", views.officer_authorize_2fa_view, name="officer_authorize_2fa"),
+    path("portal-admin/officers/<int:user_id>/reset-2fa/", views.officer_reset_2fa_view, name="officer_reset_2fa"),
     path("portal-admin/officers/<int:user_id>/archive/", views.officer_archive_view, name="officer_archive"),
     path("portal-admin/officers/<int:user_id>/restore/", views.officer_restore_view, name="officer_restore"),
     path("portal-admin/officers/<int:user_id>/delete/", views.officer_delete_view, name="officer_delete"),

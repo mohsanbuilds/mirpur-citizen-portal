@@ -11,6 +11,7 @@ from django.template import loader
 from django.views.decorators.debug import sensitive_variables
 from .email_service import get_public_origin_parts, send_portal_email
 from .email_verification import get_verified_client_ip
+from .jurisdiction import resolve_ac_eligible_tehsil_names
 from .models import (
     AssistantCommissioner,
     Complaint,
@@ -697,6 +698,33 @@ class CitizenLoginForm(forms.Form):
         return normalized_value
 
 
+class CitizenLoginOTPForm(forms.Form):
+    """Citizen login second-factor 6-digit email OTP entry form."""
+
+    otp_code = forms.CharField(
+        max_length=12,
+        required=True,
+        label="6-Digit Verification Code",
+        widget=forms.TextInput(
+            attrs={
+                "class": "auth-input",
+                "id": "id_otp_code",
+                "placeholder": "Enter 6-digit code",
+                "inputmode": "numeric",
+                "autocomplete": "one-time-code",
+                "maxlength": "6",
+                "pattern": r"\d{6}",
+            }
+        ),
+    )
+
+    def clean_otp_code(self):
+        cleaned = re.sub(r"\s+", "", str(self.cleaned_data.get("otp_code") or ""))
+        if not re.fullmatch(r"[0-9]{6}", cleaned):
+            raise ValidationError("Please enter the 6-digit numeric verification code.")
+        return cleaned
+
+
 class StaffLoginForm(forms.Form):
     """Staff login: accepts CNIC OR email address plus password.
 
@@ -781,6 +809,57 @@ class StaffLoginForm(forms.Form):
             return user_by_email
 
         return None
+
+
+class StaffSecondFactorForm(forms.Form):
+    """Staff sign-in second factor form accepting a 6-digit TOTP code or unused recovery code."""
+
+    code = forms.CharField(
+        max_length=64,
+        required=True,
+        label="Authenticator or Recovery Code",
+        widget=forms.TextInput(
+            attrs={
+                "class": "auth-input",
+                "id": "id_staff_2fa_code",
+                "placeholder": "6-digit code or XXXX-XXXX-XXXX",
+                "autocomplete": "one-time-code",
+            }
+        ),
+    )
+
+    def clean_code(self):
+        cleaned = str(self.cleaned_data.get("code") or "").strip()
+        if not cleaned:
+            raise ValidationError("Please enter your 6-digit authenticator code or recovery code.")
+        return cleaned
+
+
+class StaffEnrollConfirmForm(forms.Form):
+    """Staff TOTP authenticator initial enrollment confirmation form (6-digit code)."""
+
+    otp_code = forms.CharField(
+        max_length=12,
+        required=True,
+        label="6-Digit Authenticator Code",
+        widget=forms.TextInput(
+            attrs={
+                "class": "auth-input",
+                "id": "id_staff_enroll_otp",
+                "placeholder": "000000",
+                "inputmode": "numeric",
+                "autocomplete": "one-time-code",
+                "maxlength": "6",
+                "pattern": r"\d{6}",
+            }
+        ),
+    )
+
+    def clean_otp_code(self):
+        cleaned = re.sub(r"\s+", "", str(self.cleaned_data.get("otp_code") or ""))
+        if not re.fullmatch(r"[0-9]{6}", cleaned):
+            raise ValidationError("Please enter the 6-digit numeric code shown in your authenticator app.")
+        return cleaned
 
 
 ALLOWED_OFFICER_ROLE_CHOICES = [
@@ -3241,15 +3320,8 @@ class ACAssignTehsildarForm(forms.Form):
         self._ac_user = ac_user
         self._complaint = complaint
         self._allow_current_tehsildar = allow_current_tehsildar
-        if ac_user and ac_user.tehsil:
-            # Find tehsil names that are configured under this AC's named office
-            clean_ac_name = ac_user.tehsil.replace("AC ", "").strip()
-            eligible_tehsil_names = list(
-                Tehsil.objects.filter(
-                    ac__name__in=[ac_user.tehsil, clean_ac_name, f"AC {clean_ac_name}"],
-                    is_active=True,
-                ).values_list("name", flat=True)
-            )
+        if ac_user is not None and getattr(ac_user, "role", None) == User.Role.AC:
+            eligible_tehsil_names = resolve_ac_eligible_tehsil_names(ac_user)
             self.fields["tehsildar"].queryset = User.objects.filter(
                 role=User.Role.TEHSILDAR,
                 is_active=True,
@@ -3257,7 +3329,7 @@ class ACAssignTehsildarForm(forms.Form):
                 tehsil__in=eligible_tehsil_names,
             ).order_by("full_name")
         else:
-            # Super Admin or AC without a configured jurisdiction — show all active, non-archived Tehsildars
+            # Super Admin or non-AC caller — show all active, non-archived Tehsildars
             self.fields["tehsildar"].queryset = User.objects.filter(
                 role=User.Role.TEHSILDAR,
                 is_active=True,
@@ -3316,15 +3388,9 @@ class ACAssignTehsildarForm(forms.Form):
         if tehsildar.role != User.Role.TEHSILDAR:
             raise ValidationError("The selected officer does not hold the Tehsildar role.")
         # Jurisdiction check if we have a scoped AC user
-        if self._ac_user and self._ac_user.tehsil:
-            clean_ac_name = self._ac_user.tehsil.replace("AC ", "").strip()
-            eligible_tehsil_names = list(
-                Tehsil.objects.filter(
-                    ac__name__in=[self._ac_user.tehsil, clean_ac_name, f"AC {clean_ac_name}"],
-                    is_active=True,
-                ).values_list("name", flat=True)
-            )
-            if tehsildar.tehsil not in eligible_tehsil_names:
+        if self._ac_user is not None and getattr(self._ac_user, "role", None) == User.Role.AC:
+            eligible_tehsil_names = resolve_ac_eligible_tehsil_names(self._ac_user)
+            if not eligible_tehsil_names or tehsildar.tehsil not in eligible_tehsil_names:
                 raise ValidationError(
                     "The selected officer's jurisdiction is not within your AC office. "
                     "Only Tehsildars assigned to tehsils under your office may be selected."

@@ -1,0 +1,187 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Enroll Authenticator | Mirpur Citizen Portal</title>
+  <link rel="icon" href="{% static 'assets/kashmir-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/auth.css' %}">
+  <script src="{% static 'js/csrf-sync.js' %}"></script>
+  <style>
+    .enroll-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #e8f5ec;
+      color: #0f5a2c;
+      border: 1px solid #b7dfc3;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .enroll-qr-card {
+      background: #f5fbf7;
+      border: 1px solid #b7dfc3;
+      border-radius: 10px;
+      padding: 16px;
+      margin: 14px 0 18px;
+      text-align: center;
+    }
+    .enroll-qr-img {
+      display: block;
+      margin: 10px auto 12px;
+      width: 196px;
+      height: 196px;
+      border: 6px solid #ffffff;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(15, 90, 44, 0.12);
+      background: #ffffff;
+    }
+    .enroll-manual-key {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 6px 10px;
+      background: #ffffff;
+      border: 1px dashed #86efac;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      color: #0b3d1f;
+      letter-spacing: 0.5px;
+      word-break: break-all;
+    }
+    .otp-code-input {
+      text-align: center;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .staff-cancel-btn {
+      background: none;
+      border: none;
+      color: #14703a;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      padding: 4px 0;
+      text-decoration: underline;
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body class="auth-body">
+  <div class="auth-wrapper">
+    <div class="auth-container">
+      <section class="auth-brand-side" aria-label="Staff Authenticator Setup">
+        <div class="auth-crest-wrap">
+          <img src="{% static 'assets/kashmir-logo.png' %}" alt="Office of the Deputy Commissioner Logo">
+        </div>
+        <p class="auth-brand-welcome">Authorized 2FA Enrollment</p>
+        <h1 class="auth-brand-title">District Administration Portal</h1>
+        <p class="auth-brand-desc">
+          Office of the Deputy Commissioner, District Mirpur<br>
+          Personal Authenticator App Setup
+        </p>
+
+        <ul class="auth-brand-features">
+          <li>
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+            <span>Scan using Google Authenticator, Microsoft Authenticator, or Aegis</span>
+          </li>
+          <li>
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+            <span>Personal enrollment &mdash; keep your secret private</span>
+          </li>
+          <li>
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+            <span>One-time recovery codes generated immediately after confirmation</span>
+          </li>
+        </ul>
+      </section>
+
+      <main class="auth-card-side wide-card">
+        <div class="auth-card">
+          <header class="auth-header">
+            <span class="enroll-badge">Authenticator Enrollment</span>
+            <h2 class="auth-title">Set Up Two-Factor Security</h2>
+            <p class="auth-subtitle">{{ staff_name }} &mdash; {{ staff_role_display }}</p>
+          </header>
+
+          {% if error_message %}
+          <div class="auth-alert auth-alert-error" role="alert">
+            <div>{{ error_message }}</div>
+          </div>
+          {% endif %}
+
+          <div class="enroll-qr-card">
+            <div style="font-size:13.5px;color:#1d2b22;line-height:1.5;">
+              <strong>Step 1:</strong> Scan this QR code in your authenticator app. Never share this QR code or setup key with anyone.
+            </div>
+            <img src="{{ qr_data_uri }}" alt="TOTP Authenticator Setup QR Code" class="enroll-qr-img">
+            <div style="font-size:12px;color:#475569;">
+              Unable to scan? Manual setup key:
+              <div><code class="enroll-manual-key">{{ manual_secret }}</code></div>
+            </div>
+          </div>
+
+          <form method="POST" action="{% url 'staff_login_totp_enroll' %}" id="staffEnrollTotpForm" class="auth-form" novalidate>
+            {% csrf_token %}
+            <div class="auth-field">
+              <label for="id_staff_enroll_otp" class="auth-label">
+                <span>Step 2: Enter 6-Digit Authenticator Code</span>
+                <span class="required" aria-hidden="true">*</span>
+              </label>
+              <div class="auth-input-wrapper">
+                <input
+                  type="text"
+                  id="id_staff_enroll_otp"
+                  name="otp_code"
+                  class="auth-input otp-code-input {% if form.otp_code.errors %}has-error{% endif %}"
+                  placeholder="000000"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  maxlength="6"
+                  pattern="\d{6}"
+                  autofocus
+                  required
+                >
+              </div>
+              {% if form.otp_code.errors %}
+                <small class="field-error-msg" style="display:block;">{{ form.otp_code.errors.0 }}</small>
+              {% endif %}
+            </div>
+
+            <button type="submit" class="auth-submit-btn" id="staffEnrollConfirmBtn"
+              style="background: linear-gradient(135deg, #0f5a2c 0%, #0b3d1f 100%);">
+              Confirm &amp; Activate Authenticator
+            </button>
+          </form>
+
+          <footer class="auth-card-footer">
+            <form method="POST" action="{% url 'staff_login_totp_cancel' %}" style="margin-bottom:8px;">
+              {% csrf_token %}
+              <button type="submit" class="staff-cancel-btn" id="staffEnrollCancelBtn">
+                Cancel &amp; Return to Staff Sign In
+              </button>
+            </form>
+          </footer>
+        </div>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
+

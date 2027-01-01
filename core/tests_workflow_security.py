@@ -4,7 +4,9 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.conf import settings
+from django.contrib import admin
 from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth.models import Group
 from django.contrib.sessions.models import Session
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
@@ -19,6 +21,9 @@ from core.models import (
     ComplaintProgressUpdate,
     Department,
     InvestigationReport,
+    OverseasApplicantProfile,
+    OverseasVerificationDocument,
+    OverseasVerificationReviewLog,
     PortalNotification,
     Tehsil,
     User,
@@ -2329,3 +2334,953 @@ class StaffLoginAndReportHeaderSecurityTests(TestCase):
         self.assertIn("private", cache_ctrl)
         self.assertIn("no-store", cache_ctrl)
         self.assertIn("OFFICIAL COMPLAINT RESOLUTION REPORT", resp.content.decode("utf-8"))
+
+
+class StageAPrivateDocumentSecurityRegressionTests(TestCase):
+    """Stage A (Phase 2.2) regression tests locking in approved private-document,
+    SUPER_ADMIN intake/non-intake, AC supervisory, Tehsildar tehsil, storage-short-circuit,
+    response-header, and Django admin security policies.
+    """
+
+    @staticmethod
+    def _make_pdf_bytes(label="synthetic"):
+        import io
+        from pypdf import PdfWriter
+
+        buf = io.BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=200, height=200)
+        writer.add_metadata({"/Title": f"Synthetic {label}"})
+        writer.write(buf)
+        return buf.getvalue()
+
+    @staticmethod
+    def _make_jpeg_bytes(color=(25, 95, 55)):
+        import io
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new("RGB", (80, 80), color=color).save(buf, format="JPEG")
+        return buf.getvalue()
+
+    def setUp(self):
+        self.ac_mirpur_obj, _ = AssistantCommissioner.objects.get_or_create(name="Mirpur", defaults={"is_active": True})
+        self.ac_dadyal_obj, _ = AssistantCommissioner.objects.get_or_create(name="Dadyal", defaults={"is_active": True})
+        self.ac_islamgarh_obj, _ = AssistantCommissioner.objects.get_or_create(name="Islamgarh", defaults={"is_active": True})
+
+        self.tehsil_mirpur, _ = Tehsil.objects.get_or_create(name="Mirpur", defaults={"ac": self.ac_mirpur_obj, "is_active": True})
+        self.tehsil_khari, _ = Tehsil.objects.get_or_create(name="Khari", defaults={"ac": self.ac_mirpur_obj, "is_active": True})
+        self.tehsil_dadyal, _ = Tehsil.objects.get_or_create(name="Dadyal", defaults={"ac": self.ac_dadyal_obj, "is_active": True})
+        self.tehsil_islamgarh, _ = Tehsil.objects.get_or_create(name="Islamgarh", defaults={"ac": self.ac_islamgarh_obj, "is_active": True})
+        self.tehsil_chakswari, _ = Tehsil.objects.get_or_create(name="Chakswari", defaults={"ac": self.ac_islamgarh_obj, "is_active": True})
+
+        self.dept, _ = Department.objects.get_or_create(name="Revenue & Land Administration", defaults={"code": "REV", "is_active": True})
+        self.category, _ = ComplaintCategory.objects.get_or_create(
+            name="Land Encroachment", defaults={"default_department": self.dept, "is_active": True}
+        )
+
+        self.citizen = User.objects.create_user(
+            cnic="8220177770101",
+            full_name="Stage A Citizen Owner",
+            phone="03007770101",
+            email="stagea.citizen@example.com",
+            password="CitizenPassword123!",
+            role=User.Role.CITIZEN,
+            is_email_verified=True,
+        )
+        self.other_citizen = User.objects.create_user(
+            cnic="8220177770102",
+            full_name="Stage A Other Citizen",
+            phone="03007770102",
+            email="stagea.other@example.com",
+            password="CitizenPassword123!",
+            role=User.Role.CITIZEN,
+            is_email_verified=True,
+        )
+        self.dc_user = User.objects.create_user(
+            cnic="8220177770103",
+            full_name="Stage A DC Officer",
+            phone="03007770103",
+            password="StaffPassword123!",
+            role=User.Role.DC,
+            is_staff=True,
+        )
+        self.super_admin = User.objects.create_user(
+            cnic="8220177770104",
+            full_name="Stage A Portal Super Admin",
+            phone="03007770104",
+            email="stagea.superadmin@example.com",
+            password="AdminPassword123!",
+            role=User.Role.SUPER_ADMIN,
+            is_staff=True,
+            is_superuser=False,
+            is_email_verified=True,
+        )
+        self.site_superuser = User.objects.create_user(
+            cnic="8220177770105",
+            full_name="Stage A Site Maintenance Superuser",
+            phone="03007770105",
+            password="AdminPassword123!",
+            role=User.Role.SUPER_ADMIN,
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.ac_mirpur = User.objects.create_user(
+            cnic="8220177770106",
+            full_name="Stage A AC Mirpur",
+            phone="03007770106",
+            password="StaffPassword123!",
+            role=User.Role.AC,
+            tehsil="Mirpur",
+            is_staff=True,
+        )
+        self.ac_dadyal = User.objects.create_user(
+            cnic="8220177770107",
+            full_name="Stage A AC Dadyal",
+            phone="03007770107",
+            password="StaffPassword123!",
+            role=User.Role.AC,
+            tehsil="Dadyal",
+            is_staff=True,
+        )
+        self.ac_islamgarh = User.objects.create_user(
+            cnic="8220177770108",
+            full_name="Stage A AC Islamgarh",
+            phone="03007770108",
+            password="StaffPassword123!",
+            role=User.Role.AC,
+            tehsil="Islamgarh",
+            is_staff=True,
+        )
+        self.teh_khari_1 = User.objects.create_user(
+            cnic="8220177770109",
+            full_name="Stage A Tehsildar Khari One",
+            phone="03007770109",
+            password="StaffPassword123!",
+            role=User.Role.TEHSILDAR,
+            tehsil="Khari",
+            is_staff=True,
+        )
+        self.teh_khari_2 = User.objects.create_user(
+            cnic="8220177770110",
+            full_name="Stage A Tehsildar Khari Two",
+            phone="03007770110",
+            password="StaffPassword123!",
+            role=User.Role.TEHSILDAR,
+            tehsil="Khari",
+            is_staff=True,
+        )
+        self.teh_dadyal = User.objects.create_user(
+            cnic="8220177770111",
+            full_name="Stage A Tehsildar Dadyal",
+            phone="03007770111",
+            password="StaffPassword123!",
+            role=User.Role.TEHSILDAR,
+            tehsil="Dadyal",
+            is_staff=True,
+        )
+        self.teh_missing = User.objects.create_user(
+            cnic="8220177770112",
+            full_name="Stage A Tehsildar Blank Tehsil",
+            phone="03007770112",
+            password="StaffPassword123!",
+            role=User.Role.TEHSILDAR,
+            tehsil="",
+            is_staff=True,
+        )
+        self.teh_invalid = User.objects.create_user(
+            cnic="8220177770113",
+            full_name="Stage A Tehsildar Unknown Tehsil",
+            phone="03007770113",
+            password="StaffPassword123!",
+            role=User.Role.TEHSILDAR,
+            tehsil="UnknownTehsil",
+            is_staff=True,
+        )
+
+    def _create_case_bundle(
+        self,
+        *,
+        ac_obj,
+        tehsil_obj,
+        ac_user=None,
+        tehsildar_user=None,
+        route=Complaint.AssignmentRoute.AC,
+        status=Complaint.Status.IN_PROGRESS,
+        resolved=False,
+    ):
+        pdf_bytes = self._make_pdf_bytes("bundle")
+        complaint = Complaint.objects.create(
+            citizen=self.citizen,
+            ac=ac_obj,
+            tehsil_ref=tehsil_obj,
+            tehsil=tehsil_obj.name,
+            category_ref=self.category,
+            subject=f"Stage A Case ({tehsil_obj.name}, {route})",
+            description="Synthetic complaint for security regression verification.",
+            status=Complaint.Status.RESOLVED if resolved else status,
+            responsible_office=(
+                Complaint.ResponsibleOffice.NONE
+                if resolved
+                else Complaint.ResponsibleOffice.TEHSILDAR
+            ),
+            assignment_route=route,
+            assigned_ac=ac_user,
+            assigned_tehsildar=tehsildar_user,
+            dc_approved=resolved,
+            dc_approved_at=timezone.now() if resolved else None,
+            resolution_report="Synthetic resolution closure report." if resolved else "",
+            attachment=SimpleUploadedFile("synthetic_intake.pdf", pdf_bytes, content_type="application/pdf"),
+            attachment_filename="synthetic_intake.pdf",
+        )
+        report = InvestigationReport.objects.create(
+            complaint=complaint,
+            version=1,
+            findings="Synthetic field inspection findings.",
+            summary="Synthetic summary.",
+            status=InvestigationReport.Status.ACCEPTED if resolved else InvestigationReport.Status.SUBMITTED,
+            submitted_by=tehsildar_user or self.teh_khari_1,
+            attachment=SimpleUploadedFile("synthetic_evidence.pdf", pdf_bytes, content_type="application/pdf"),
+            attachment_filename="synthetic_evidence.pdf",
+        )
+        complaint.current_report = report
+        complaint.save(update_fields=["current_report"])
+        return complaint, report
+
+    def _create_overseas_nicop_bundle(self):
+        import hashlib
+
+        jpeg_bytes = self._make_jpeg_bytes()
+        profile = OverseasApplicantProfile.objects.create(
+            user=self.citizen,
+            application_ref="OVS-2026-99101",
+            status=OverseasApplicantProfile.Status.PENDING_REVIEW,
+            declared_country="United Kingdom",
+            declared_city="Bradford",
+            submission_mode=OverseasApplicantProfile.SubmissionMode.FRONT_AND_BACK,
+            submitted_at=timezone.now(),
+        )
+        doc = OverseasVerificationDocument.objects.create(
+            profile=profile,
+            submission_round=1,
+            document_side=OverseasVerificationDocument.DocumentSide.FRONT,
+            file=SimpleUploadedFile("nicop_front.jpg", jpeg_bytes, content_type="image/jpeg"),
+            original_filename="nicop_front.jpg",
+            verified_content_type="image/jpeg",
+            file_size=len(jpeg_bytes),
+            sha256_checksum=hashlib.sha256(jpeg_bytes).hexdigest(),
+            scan_status=OverseasVerificationDocument.ScanStatus.PENDING,
+            is_active=True,
+        )
+        return profile, doc
+
+    def test_tehsildar_missing_or_invalid_tehsil_denied_across_downloads_and_actions(self):
+        """Decision 3: Tehsildars with empty or unknown Tehsil must be denied everywhere even if assigned."""
+        for bad_teh in (self.teh_missing, self.teh_invalid):
+            complaint, report = self._create_case_bundle(
+                ac_obj=self.ac_mirpur_obj,
+                tehsil_obj=self.tehsil_khari,
+                ac_user=self.ac_mirpur,
+                tehsildar_user=bad_teh,
+                route=Complaint.AssignmentRoute.AC,
+                status=Complaint.Status.ASSIGNED_TO_TEHSILDAR,
+                resolved=False,
+            )
+            client = Client()
+            client.force_login(bad_teh)
+
+            self.assertEqual(client.get(f"/dashboard/complaint/{complaint.id}/attachment/").status_code, 403)
+            self.assertEqual(client.get(f"/dashboard/investigation/evidence/{report.id}/download/").status_code, 403)
+            self.assertEqual(client.get(f"/dashboard/tehsildar/complaint/{complaint.id}/").status_code, 403)
+            self.assertEqual(client.post(f"/dashboard/tehsildar/complaint/{complaint.id}/mark-in-progress/").status_code, 403)
+            self.assertEqual(
+                client.post(
+                    f"/dashboard/tehsildar/complaint/{complaint.id}/progress-update/",
+                    {"notes": "Should be denied without valid tehsil."},
+                ).status_code,
+                403,
+            )
+
+            resolved_complaint, resolved_report = self._create_case_bundle(
+                ac_obj=self.ac_mirpur_obj,
+                tehsil_obj=self.tehsil_khari,
+                ac_user=self.ac_mirpur,
+                tehsildar_user=bad_teh,
+                route=Complaint.AssignmentRoute.AC,
+                resolved=True,
+            )
+            self.assertEqual(
+                client.get(f"/dashboard/citizen/complaint/{resolved_complaint.id}/resolution-report/download/").status_code,
+                403,
+            )
+            self.assertEqual(client.get(f"/dashboard/investigation/evidence/{resolved_report.id}/download/").status_code, 403)
+
+    def test_tehsildar_resolution_report_access_and_reassignment_revocation(self):
+        """Decision 3: Assigned in-jurisdiction Tehsildar accesses resolution report; unassigned/cross-tehsil/reassigned Tehsildar gets 403."""
+        complaint, report = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj,
+            tehsil_obj=self.tehsil_khari,
+            ac_user=self.ac_mirpur,
+            tehsildar_user=self.teh_khari_1,
+            route=Complaint.AssignmentRoute.AC,
+            resolved=True,
+        )
+        # Also test mismatched Tehsil assignment (Dadyal Tehsildar erroneously assigned on Khari complaint)
+        cross_complaint, cross_report = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj,
+            tehsil_obj=self.tehsil_khari,
+            ac_user=self.ac_mirpur,
+            tehsildar_user=self.teh_dadyal,
+            route=Complaint.AssignmentRoute.AC,
+            resolved=True,
+        )
+
+        teh1_client = Client()
+        teh1_client.force_login(self.teh_khari_1)
+        teh2_client = Client()
+        teh2_client.force_login(self.teh_khari_2)
+        dadyal_client = Client()
+        dadyal_client.force_login(self.teh_dadyal)
+
+        self.assertEqual(teh1_client.get(f"/dashboard/complaint/{complaint.id}/attachment/").status_code, 200)
+        self.assertEqual(teh1_client.get(f"/dashboard/investigation/evidence/{report.id}/download/").status_code, 200)
+        self.assertEqual(teh1_client.get(f"/dashboard/citizen/complaint/{complaint.id}/resolution-report/download/").status_code, 200)
+
+        # Unassigned same-tehsil and cross-tehsil Tehsildars denied on resolution report
+        self.assertEqual(teh2_client.get(f"/dashboard/citizen/complaint/{complaint.id}/resolution-report/download/").status_code, 403)
+        self.assertEqual(dadyal_client.get(f"/dashboard/citizen/complaint/{complaint.id}/resolution-report/download/").status_code, 403)
+        self.assertEqual(dadyal_client.get(f"/dashboard/citizen/complaint/{cross_complaint.id}/resolution-report/download/").status_code, 403)
+        self.assertEqual(dadyal_client.get(f"/dashboard/investigation/evidence/{cross_report.id}/download/").status_code, 403)
+
+        # Reassign complaint from teh_khari_1 to teh_khari_2 -> former Tehsildar immediately loses all 3 downloads
+        complaint.assigned_tehsildar = self.teh_khari_2
+        complaint.save(update_fields=["assigned_tehsildar"])
+
+        self.assertEqual(teh1_client.get(f"/dashboard/complaint/{complaint.id}/attachment/").status_code, 403)
+        self.assertEqual(teh1_client.get(f"/dashboard/investigation/evidence/{report.id}/download/").status_code, 403)
+        self.assertEqual(teh1_client.get(f"/dashboard/citizen/complaint/{complaint.id}/resolution-report/download/").status_code, 403)
+
+        self.assertEqual(teh2_client.get(f"/dashboard/complaint/{complaint.id}/attachment/").status_code, 200)
+        self.assertEqual(teh2_client.get(f"/dashboard/investigation/evidence/{report.id}/download/").status_code, 200)
+        self.assertEqual(teh2_client.get(f"/dashboard/citizen/complaint/{complaint.id}/resolution-report/download/").status_code, 200)
+
+    def test_super_admin_allowed_only_initial_intake_and_denied_outside_intake(self):
+        """Decision 1: SUPER_ADMIN can view/route PENDING initial intake complaints & intake attachments, and is denied everywhere post-intake."""
+        pdf_bytes = self._make_pdf_bytes("intake")
+        intake_complaint = Complaint.objects.create(
+            citizen=self.citizen,
+            ac=self.ac_mirpur_obj,
+            tehsil_ref=self.tehsil_khari,
+            tehsil="Khari",
+            category_ref=self.category,
+            subject="Stage A Pending Intake Complaint",
+            description="Pending initial routing complaint.",
+            status=Complaint.Status.PENDING,
+            responsible_office=Complaint.ResponsibleOffice.DC,
+            assignment_route=Complaint.AssignmentRoute.UNASSIGNED,
+            attachment=SimpleUploadedFile("intake_doc.pdf", pdf_bytes, content_type="application/pdf"),
+            attachment_filename="intake_doc.pdf",
+        )
+        post_intake, post_report = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj,
+            tehsil_obj=self.tehsil_khari,
+            ac_user=self.ac_mirpur,
+            tehsildar_user=self.teh_khari_1,
+            route=Complaint.AssignmentRoute.AC,
+            status=Complaint.Status.IN_PROGRESS,
+            resolved=False,
+        )
+        resolved_complaint, resolved_report = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj,
+            tehsil_obj=self.tehsil_khari,
+            ac_user=self.ac_mirpur,
+            tehsildar_user=self.teh_khari_1,
+            route=Complaint.AssignmentRoute.AC,
+            resolved=True,
+        )
+
+        sa_client = Client()
+        sa_client.force_login(self.super_admin)
+
+        # Permitted during initial PENDING UNASSIGNED intake
+        self.assertEqual(sa_client.get(f"/dashboard/dc/complaint/{intake_complaint.id}/").status_code, 200)
+        self.assertEqual(sa_client.get(f"/dashboard/complaint/{intake_complaint.id}/attachment/").status_code, 200)
+        self.assertEqual(sa_client.get(f"/protected-files/{intake_complaint.attachment.name}").status_code, 200)
+        dash_before = sa_client.get("/dashboard/dc/")
+        self.assertEqual(dash_before.status_code, 200)
+        self.assertContains(dash_before, intake_complaint.reference_no)
+        self.assertNotContains(dash_before, post_intake.reference_no)
+        self.assertNotContains(dash_before, resolved_complaint.reference_no)
+
+        # Partially assigned PENDING complaint (not truly unassigned initial intake) must be denied
+        partial_pending = Complaint.objects.create(
+            citizen=self.citizen,
+            ac=self.ac_mirpur_obj,
+            tehsil_ref=self.tehsil_khari,
+            tehsil="Khari",
+            category_ref=self.category,
+            subject="Partially Assigned Pending Complaint",
+            description="Pending status but already assigned to AC.",
+            status=Complaint.Status.PENDING,
+            responsible_office=Complaint.ResponsibleOffice.AC,
+            assignment_route=Complaint.AssignmentRoute.AC,
+            assigned_ac=self.ac_mirpur,
+            attachment=SimpleUploadedFile("partial_pending.pdf", pdf_bytes, content_type="application/pdf"),
+            attachment_filename="partial_pending.pdf",
+        )
+        self.assertEqual(sa_client.get(f"/dashboard/dc/complaint/{partial_pending.id}/").status_code, 403)
+        self.assertEqual(sa_client.get(f"/dashboard/complaint/{partial_pending.id}/attachment/").status_code, 403)
+        self.assertEqual(sa_client.get(f"/protected-files/{partial_pending.attachment.name}").status_code, 403)
+
+        # Perform initial routing via DC assignment endpoint -> complaint leaves intake
+        route_resp = sa_client.post(
+            f"/dashboard/dc/complaint/{intake_complaint.id}/assign/",
+            {
+                "route": Complaint.AssignmentRoute.AC,
+                "ac": "Mirpur",
+                "assignment_instructions": "Initial intake routing.",
+            },
+        )
+        self.assertEqual(route_resp.status_code, 302)
+        intake_complaint.refresh_from_db()
+        self.assertNotEqual(intake_complaint.status, Complaint.Status.PENDING)
+        self.assertTrue(
+            ComplaintAuditLog.objects.filter(
+                complaint=intake_complaint,
+                action=ComplaintAuditLog.Action.ASSIGNED_TO_AC,
+                performed_by=self.super_admin,
+            ).exists()
+        )
+
+        # Once outside initial intake, SUPER_ADMIN must be denied complaint & attachment access
+        self.assertEqual(sa_client.get(f"/dashboard/complaint/{intake_complaint.id}/attachment/").status_code, 403)
+        self.assertEqual(sa_client.get(f"/media/{intake_complaint.attachment.name}").status_code, 403)
+        self.assertEqual(sa_client.get(f"/protected-files/{intake_complaint.attachment.name}").status_code, 403)
+        self.assertEqual(sa_client.get(f"/dashboard/dc/complaint/{intake_complaint.id}/").status_code, 403)
+
+        # Denied on post-intake complaints, evidence, resolution reports, APIs, legacy paths, and AC/Tehsildar operational endpoints
+        self.assertEqual(sa_client.get(f"/dashboard/complaint/{post_intake.id}/attachment/").status_code, 403)
+        self.assertEqual(sa_client.get(f"/media/{post_intake.attachment.name}").status_code, 403)
+        self.assertEqual(sa_client.get(f"/protected-files/{post_intake.attachment.name}").status_code, 403)
+        self.assertEqual(sa_client.get(f"/dashboard/investigation/evidence/{post_report.id}/download/").status_code, 403)
+        self.assertEqual(sa_client.get(f"/media/{post_report.attachment.name}").status_code, 403)
+        self.assertEqual(sa_client.get(f"/protected-files/{post_report.attachment.name}").status_code, 403)
+        self.assertEqual(sa_client.get(f"/dashboard/investigation/evidence/{resolved_report.id}/download/").status_code, 403)
+        self.assertEqual(sa_client.get(f"/dashboard/citizen/complaint/{resolved_complaint.id}/resolution-report/download/").status_code, 403)
+        self.assertEqual(sa_client.get(f"/dashboard/dc/complaint/{post_intake.id}/").status_code, 403)
+        self.assertEqual(sa_client.get(f"/dashboard/ac/complaint/{post_intake.id}/").status_code, 403)
+        self.assertEqual(sa_client.get(f"/dashboard/tehsildar/complaint/{post_intake.id}/").status_code, 403)
+
+        # Affected complaints API excludes post-intake cases for SUPER_ADMIN while preserving DC full view
+        api_sa = sa_client.get(f"/dashboard/dc/settings/affected-complaints/?type=ac&id={self.ac_mirpur_obj.id}")
+        self.assertEqual(api_sa.status_code, 200)
+        api_ids_sa = {item["id"] for item in api_sa.json().get("complaints", [])}
+        self.assertNotIn(post_intake.id, api_ids_sa)
+        self.assertNotIn(resolved_complaint.id, api_ids_sa)
+
+        # Unauthorized POST attempts do not mutate complaint state or write audit logs
+        post_logs_before = ComplaintAuditLog.objects.filter(complaint=post_intake).count()
+        self.assertEqual(
+            sa_client.post(
+                f"/dashboard/dc/complaint/{post_intake.id}/assign/",
+                {
+                    "route": Complaint.AssignmentRoute.AC,
+                    "ac": "Dadyal",
+                    "reassignment_reason": "Blocked",
+                    "confirm_reassignment": "on",
+                },
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            sa_client.post(f"/dashboard/dc/route/{post_intake.id}/", {"status": Complaint.Status.RESOLVED}).status_code,
+            403,
+        )
+        self.assertEqual(
+            sa_client.post(f"/dashboard/dc/complaint/{post_intake.id}/review/", {"action": "resolve", "remarks": "Blocked"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            sa_client.post(
+                f"/dashboard/dc/complaint/{post_intake.id}/reject/",
+                {"citizen_reason": "Blocked", "confirm_rejection": "on"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            sa_client.post(f"/dashboard/ac/complaint/{post_intake.id}/review/", {"action": "approve_forward", "remarks": "Blocked"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            sa_client.post(f"/dashboard/tehsildar/complaint/{post_intake.id}/submit-report/", {"findings": "Blocked", "summary": "Blocked"}).status_code,
+            403,
+        )
+        self.assertEqual(ComplaintAuditLog.objects.filter(complaint=post_intake).count(), post_logs_before)
+
+        # DC retains full district-wide authority across attachments, evidence, reports, and detail
+        dc_client = Client()
+        dc_client.force_login(self.dc_user)
+        self.assertEqual(dc_client.get(f"/dashboard/dc/complaint/{post_intake.id}/").status_code, 200)
+        self.assertEqual(dc_client.get(f"/dashboard/complaint/{post_intake.id}/attachment/").status_code, 200)
+        self.assertEqual(dc_client.get(f"/dashboard/investigation/evidence/{post_report.id}/download/").status_code, 200)
+        self.assertEqual(dc_client.get(f"/dashboard/citizen/complaint/{resolved_complaint.id}/resolution-report/download/").status_code, 200)
+
+    def test_overseas_nicop_verification_access_preserved_for_super_admin(self):
+        """Decision 1: SUPER_ADMIN retains overseas NICOP verification queue and private NICOP document review."""
+        profile, doc = self._create_overseas_nicop_bundle()
+
+        sa_client = Client()
+        sa_client.force_login(self.super_admin)
+
+        self.assertEqual(sa_client.get("/portal-admin/overseas-verification/").status_code, 200)
+        self.assertEqual(sa_client.get(f"/portal-admin/overseas-verification/{profile.id}/").status_code, 200)
+        doc_resp = sa_client.get(f"/portal-admin/overseas-verification/{profile.id}/document/{doc.id}/")
+        self.assertEqual(doc_resp.status_code, 200)
+        self.assertTrue(
+            OverseasVerificationReviewLog.objects.filter(
+                profile=profile,
+                performed_by=self.super_admin,
+                action=OverseasVerificationReviewLog.Action.DOCUMENT_VIEWED,
+            ).exists()
+        )
+
+        for non_sa in (self.dc_user, self.ac_mirpur, self.teh_khari_1, self.other_citizen):
+            c = Client()
+            c.force_login(non_sa)
+            self.assertEqual(
+                c.get(f"/portal-admin/overseas-verification/{profile.id}/document/{doc.id}/").status_code,
+                403,
+            )
+
+    def test_ac_jurisdiction_permissions_and_dc_direct_route_isolation(self):
+        """Decision 2 & 3: AC supervisory access covers assigned AC workflow Tehsils and strictly isolates DC-DIRECT cases."""
+        mirpur_c, mirpur_r = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj, tehsil_obj=self.tehsil_mirpur, ac_user=self.ac_mirpur, tehsildar_user=self.teh_khari_1, resolved=True
+        )
+        khari_c, khari_r = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj, tehsil_obj=self.tehsil_khari, ac_user=self.ac_mirpur, tehsildar_user=self.teh_khari_1, resolved=True
+        )
+        dadyal_c, dadyal_r = self._create_case_bundle(
+            ac_obj=self.ac_dadyal_obj, tehsil_obj=self.tehsil_dadyal, ac_user=self.ac_dadyal, tehsildar_user=self.teh_dadyal, resolved=True
+        )
+        islamgarh_c, islamgarh_r = self._create_case_bundle(
+            ac_obj=self.ac_islamgarh_obj, tehsil_obj=self.tehsil_islamgarh, ac_user=self.ac_islamgarh, resolved=True
+        )
+        chakswari_c, chakswari_r = self._create_case_bundle(
+            ac_obj=self.ac_islamgarh_obj, tehsil_obj=self.tehsil_chakswari, ac_user=self.ac_islamgarh, resolved=True
+        )
+        direct_c, direct_r = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj,
+            tehsil_obj=self.tehsil_khari,
+            ac_user=None,
+            tehsildar_user=self.teh_khari_1,
+            route=Complaint.AssignmentRoute.DIRECT,
+            resolved=True,
+        )
+
+        c_mirpur = Client()
+        c_mirpur.force_login(self.ac_mirpur)
+        c_dadyal = Client()
+        c_dadyal.force_login(self.ac_dadyal)
+        c_islamgarh = Client()
+        c_islamgarh.force_login(self.ac_islamgarh)
+
+        # Positive AC supervisory coverage per Decision 2
+        for client, bundles in (
+            (c_mirpur, ((mirpur_c, mirpur_r), (khari_c, khari_r))),
+            (c_dadyal, ((dadyal_c, dadyal_r),)),
+            (c_islamgarh, ((islamgarh_c, islamgarh_r), (chakswari_c, chakswari_r))),
+        ):
+            for c_obj, r_obj in bundles:
+                self.assertEqual(client.get(f"/dashboard/ac/complaint/{c_obj.id}/").status_code, 200)
+                self.assertEqual(client.get(f"/dashboard/complaint/{c_obj.id}/attachment/").status_code, 200)
+                self.assertEqual(client.get(f"/dashboard/investigation/evidence/{r_obj.id}/download/").status_code, 200)
+                self.assertEqual(client.get(f"/dashboard/citizen/complaint/{c_obj.id}/resolution-report/download/").status_code, 200)
+
+        # Cross-jurisdiction denials
+        self.assertEqual(c_mirpur.get(f"/dashboard/complaint/{dadyal_c.id}/attachment/").status_code, 403)
+        self.assertEqual(c_mirpur.get(f"/dashboard/investigation/evidence/{chakswari_r.id}/download/").status_code, 403)
+        self.assertEqual(c_dadyal.get(f"/dashboard/citizen/complaint/{mirpur_c.id}/resolution-report/download/").status_code, 403)
+        self.assertEqual(c_islamgarh.get(f"/dashboard/complaint/{khari_c.id}/attachment/").status_code, 403)
+
+        # DC-DIRECT isolation: geographical overlap in Mirpur/Khari does not grant AC Mirpur access
+        self.assertEqual(c_mirpur.get(f"/dashboard/ac/complaint/{direct_c.id}/").status_code, 403)
+        self.assertEqual(c_mirpur.get(f"/dashboard/complaint/{direct_c.id}/attachment/").status_code, 403)
+        self.assertEqual(c_mirpur.get(f"/dashboard/investigation/evidence/{direct_r.id}/download/").status_code, 403)
+        self.assertEqual(c_mirpur.get(f"/dashboard/citizen/complaint/{direct_c.id}/resolution-report/download/").status_code, 403)
+
+    def test_ac_supervisory_visibility_with_tehsildar_and_invalid_inactive_denial(self):
+        """Stage C: AC retains supervisory visibility while assigned to a Tehsildar, cannot take DC actions,
+        and fails closed on blank, unknown, substring-spoofed, or inactive jurisdiction records."""
+        active_c, active_r = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj,
+            tehsil_obj=self.tehsil_khari,
+            ac_user=self.ac_mirpur,
+            tehsildar_user=self.teh_khari_1,
+            route=Complaint.AssignmentRoute.AC,
+            status=Complaint.Status.ASSIGNED_TO_TEHSILDAR,
+            resolved=False,
+        )
+
+        c_mirpur = Client()
+        c_mirpur.force_login(self.ac_mirpur)
+
+        # AC retains supervisory visibility in dashboard, detail, attachment, and evidence while Tehsildar works on it
+        dash_resp = c_mirpur.get("/dashboard/ac/")
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertContains(dash_resp, active_c.reference_no)
+        self.assertEqual(c_mirpur.get(f"/dashboard/ac/complaint/{active_c.id}/").status_code, 200)
+        self.assertEqual(c_mirpur.get(f"/dashboard/complaint/{active_c.id}/attachment/").status_code, 200)
+        self.assertEqual(c_mirpur.get(f"/dashboard/investigation/evidence/{active_r.id}/download/").status_code, 200)
+
+        # Reassignment between in-jurisdiction Tehsildars revokes former Tehsildar while preserving AC visibility
+        active_c.assigned_tehsildar = self.teh_khari_2
+        active_c.save(update_fields=["assigned_tehsildar"])
+        teh1_client = Client()
+        teh1_client.force_login(self.teh_khari_1)
+        self.assertEqual(teh1_client.get(f"/dashboard/complaint/{active_c.id}/attachment/").status_code, 403)
+        self.assertEqual(teh1_client.get(f"/dashboard/investigation/evidence/{active_r.id}/download/").status_code, 403)
+        self.assertEqual(c_mirpur.get(f"/dashboard/complaint/{active_c.id}/attachment/").status_code, 200)
+        self.assertEqual(c_mirpur.get(f"/dashboard/investigation/evidence/{active_r.id}/download/").status_code, 200)
+
+        # AC must never perform DC-only actions (close/resolve/reject/DC-assign)
+        self.assertEqual(
+            c_mirpur.post(f"/dashboard/dc/complaint/{active_c.id}/review/", {"action": "resolve", "remarks": "Blocked"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            c_mirpur.post(f"/dashboard/dc/complaint/{active_c.id}/reject/", {"reason": "Blocked"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            c_mirpur.post(f"/dashboard/dc/complaint/{active_c.id}/assign/", {"route": "AC", "ac": "Mirpur"}).status_code,
+            403,
+        )
+
+        # Invalid, blank, or loose-substring AC user offices fail closed even if assigned_ac matches
+        for idx, bad_tehsil in enumerate(("", "UnknownAC", "Mir", "Mirpur Extra"), start=1):
+            bad_ac = User.objects.create_user(
+                cnic=f"822017777900{idx}",
+                full_name=f"Invalid AC {idx}",
+                phone=f"0300777900{idx}",
+                password="StaffPassword123!",
+                role=User.Role.AC,
+                tehsil=bad_tehsil,
+                is_staff=True,
+            )
+            forged_c, forged_r = self._create_case_bundle(
+                ac_obj=self.ac_mirpur_obj,
+                tehsil_obj=self.tehsil_khari,
+                ac_user=bad_ac,
+                tehsildar_user=self.teh_khari_2,
+                route=Complaint.AssignmentRoute.AC,
+                resolved=True,
+            )
+            bad_client = Client()
+            bad_client.force_login(bad_ac)
+            bad_dash = bad_client.get("/dashboard/ac/")
+            self.assertEqual(bad_dash.status_code, 200)
+            self.assertNotContains(bad_dash, forged_c.reference_no)
+            self.assertEqual(bad_client.get(f"/dashboard/ac/complaint/{forged_c.id}/").status_code, 403)
+            self.assertEqual(bad_client.get(f"/dashboard/complaint/{forged_c.id}/attachment/").status_code, 403)
+            self.assertEqual(bad_client.get(f"/dashboard/investigation/evidence/{forged_r.id}/download/").status_code, 403)
+            self.assertEqual(bad_client.get(f"/dashboard/citizen/complaint/{forged_c.id}/resolution-report/download/").status_code, 403)
+
+        # Inactive Tehsil fails closed for AC access
+        inactive_tehsil = Tehsil.objects.create(name="DormantTehsil", ac=self.ac_mirpur_obj, is_active=False)
+        inact_t_c, inact_t_r = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj,
+            tehsil_obj=inactive_tehsil,
+            ac_user=self.ac_mirpur,
+            tehsildar_user=self.teh_khari_2,
+            route=Complaint.AssignmentRoute.AC,
+            resolved=True,
+        )
+        self.assertEqual(c_mirpur.get(f"/dashboard/ac/complaint/{inact_t_c.id}/").status_code, 403)
+        self.assertEqual(c_mirpur.get(f"/dashboard/complaint/{inact_t_c.id}/attachment/").status_code, 403)
+        self.assertEqual(c_mirpur.get(f"/dashboard/investigation/evidence/{inact_t_r.id}/download/").status_code, 403)
+        self.assertEqual(c_mirpur.get(f"/dashboard/citizen/complaint/{inact_t_c.id}/resolution-report/download/").status_code, 403)
+
+        # Inactive AC office fails closed across dashboard, detail, and all downloads
+        self.ac_mirpur_obj.is_active = False
+        self.ac_mirpur_obj.save(update_fields=["is_active"])
+        try:
+            self.assertEqual(c_mirpur.get(f"/dashboard/ac/complaint/{active_c.id}/").status_code, 403)
+            self.assertEqual(c_mirpur.get(f"/dashboard/complaint/{active_c.id}/attachment/").status_code, 403)
+            self.assertEqual(c_mirpur.get(f"/dashboard/investigation/evidence/{active_r.id}/download/").status_code, 403)
+        finally:
+            self.ac_mirpur_obj.is_active = True
+            self.ac_mirpur_obj.save(update_fields=["is_active"])
+
+    def test_unauthorized_document_requests_never_call_storage_open_or_exists(self):
+        """Authorization must deny unauthorized callers before any storage.exists() or storage.open() I/O."""
+        complaint, report = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj,
+            tehsil_obj=self.tehsil_khari,
+            ac_user=self.ac_mirpur,
+            tehsildar_user=self.teh_khari_1,
+            route=Complaint.AssignmentRoute.AC,
+            resolved=True,
+        )
+        direct_c, direct_r = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj,
+            tehsil_obj=self.tehsil_khari,
+            ac_user=None,
+            tehsildar_user=self.teh_khari_1,
+            route=Complaint.AssignmentRoute.DIRECT,
+            resolved=True,
+        )
+        blank_c, blank_r = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj,
+            tehsil_obj=self.tehsil_khari,
+            ac_user=self.ac_mirpur,
+            tehsildar_user=self.teh_missing,
+            route=Complaint.AssignmentRoute.AC,
+            resolved=False,
+        )
+        profile, nicop_doc = self._create_overseas_nicop_bundle()
+
+        storage_targets = [
+            (complaint.attachment.storage, "complaint"),
+            (nicop_doc.file.storage, "nicop"),
+        ]
+        # Note: Complaint.attachment, InvestigationReport.attachment, and OverseasVerificationDocument.file
+        # share PrivateMediaStorage when get_private_storage returns the singleton instance.
+        unique_storages = []
+        seen_ids = set()
+        for st, _ in storage_targets:
+            if id(st) not in seen_ids:
+                seen_ids.add(id(st))
+                unique_storages.append(st)
+
+        # Verify on unique storage instance(s)
+        st = unique_storages[0]
+        unauthorized_calls = [
+            (None, f"/dashboard/complaint/{complaint.id}/attachment/", 302),
+            (self.other_citizen, f"/dashboard/complaint/{complaint.id}/attachment/", 403),
+            (self.citizen, f"/dashboard/investigation/evidence/{report.id}/download/", 403),
+            (self.ac_dadyal, f"/dashboard/complaint/{complaint.id}/attachment/", 403),
+            (self.ac_mirpur, f"/dashboard/complaint/{direct_c.id}/attachment/", 403),
+            (self.ac_mirpur, f"/dashboard/investigation/evidence/{direct_r.id}/download/", 403),
+            (self.teh_khari_2, f"/dashboard/complaint/{complaint.id}/attachment/", 403),
+            (self.teh_missing, f"/dashboard/complaint/{blank_c.id}/attachment/", 403),
+            (self.teh_missing, f"/dashboard/investigation/evidence/{blank_r.id}/download/", 403),
+            (self.super_admin, f"/dashboard/complaint/{complaint.id}/attachment/", 403),
+            (self.super_admin, f"/dashboard/investigation/evidence/{report.id}/download/", 403),
+            (self.dc_user, f"/portal-admin/overseas-verification/{profile.id}/document/{nicop_doc.id}/", 403),
+            (self.ac_mirpur, f"/portal-admin/overseas-verification/{profile.id}/document/{nicop_doc.id}/", 403),
+            (self.teh_khari_1, f"/portal-admin/overseas-verification/{profile.id}/document/{nicop_doc.id}/", 403),
+        ]
+
+        with patch.object(st, "open", wraps=st.open) as mock_open, patch.object(st, "exists", wraps=st.exists) as mock_exists:
+            for actor, url, expected_status in unauthorized_calls:
+                mock_open.reset_mock()
+                mock_exists.reset_mock()
+                c = Client()
+                if actor is not None:
+                    c.force_login(actor)
+                resp = c.get(url)
+                self.assertEqual(resp.status_code, expected_status, f"actor={actor} url={url}")
+                mock_open.assert_not_called()
+                mock_exists.assert_not_called()
+
+    def test_permitted_private_file_responses_include_security_headers(self):
+        """All permitted private file responses must enforce nosniff, private/no-store caching, and attachment disposition."""
+        complaint, report = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj,
+            tehsil_obj=self.tehsil_khari,
+            ac_user=self.ac_mirpur,
+            tehsildar_user=self.teh_khari_1,
+            route=Complaint.AssignmentRoute.AC,
+            resolved=True,
+        )
+        profile, nicop_doc = self._create_overseas_nicop_bundle()
+        self.citizen.profile_picture = SimpleUploadedFile("avatar.jpg", self._make_jpeg_bytes(), content_type="image/jpeg")
+        self.citizen.save(update_fields=["profile_picture"])
+
+        cit_client = Client()
+        cit_client.force_login(self.citizen)
+        dc_client = Client()
+        dc_client.force_login(self.dc_user)
+        sa_client = Client()
+        sa_client.force_login(self.super_admin)
+
+        attachment_endpoints = [
+            (cit_client, f"/dashboard/complaint/{complaint.id}/attachment/"),
+            (cit_client, f"/protected-files/{complaint.attachment.name}"),
+            (dc_client, f"/dashboard/investigation/evidence/{report.id}/download/"),
+            (dc_client, f"/dashboard/citizen/complaint/{complaint.id}/resolution-report/download/"),
+            (cit_client, f"/overseas/verification/document/{nicop_doc.id}/"),
+            (sa_client, f"/portal-admin/overseas-verification/{profile.id}/document/{nicop_doc.id}/"),
+        ]
+        for client, url in attachment_endpoints:
+            resp = client.get(url)
+            self.assertEqual(resp.status_code, 200, url)
+            self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff", url)
+            cache_ctrl = resp.headers.get("Cache-Control", "")
+            self.assertIn("private", cache_ctrl, url)
+            self.assertIn("no-store", cache_ctrl, url)
+            self.assertTrue(
+                str(resp.headers.get("Content-Disposition", "")).startswith("attachment"),
+                f"{url}: Content-Disposition={resp.headers.get('Content-Disposition')!r}",
+            )
+
+        avatar_resp = cit_client.get("/profile/avatar/")
+        self.assertEqual(avatar_resp.status_code, 200)
+        self.assertEqual(avatar_resp.headers.get("X-Content-Type-Options"), "nosniff")
+        avatar_cc = avatar_resp.headers.get("Cache-Control", "")
+        self.assertIn("private", avatar_cc)
+        self.assertIn("no-store", avatar_cc)
+
+    def test_django_admin_exposure_restricted_for_routine_super_admin_and_private_docs(self):
+        """Decision 4 / Stage E: Routine portal SUPER_ADMIN (both is_superuser=False and is_superuser=True)
+        and operational roles are denied Django Admin, sensitive models are unregistered, and zero private
+        document links appear anywhere in Django Admin."""
+        from core.admin import DJANGO_MAINTENANCE_GROUP_NAME
+        from core.models import OverseasComplaintDetails, OverseasVerificationNotification
+
+        complaint, report = self._create_case_bundle(
+            ac_obj=self.ac_mirpur_obj,
+            tehsil_obj=self.tehsil_khari,
+            ac_user=self.ac_mirpur,
+            tehsildar_user=self.teh_khari_1,
+            route=Complaint.AssignmentRoute.AC,
+            resolved=False,
+        )
+        profile, nicop_doc = self._create_overseas_nicop_bundle()
+
+        unregistered_paths = (
+            "/admin/core/complaint/",
+            f"/admin/core/complaint/{complaint.id}/change/",
+            f"/admin/core/complaint/{complaint.id}/delete/",
+            "/admin/core/complaint/add/",
+            "/admin/core/investigationreport/",
+            f"/admin/core/investigationreport/{report.id}/change/",
+            "/admin/core/overseascomplaintdetails/",
+            "/admin/core/overseasapplicantprofile/",
+            "/admin/core/overseasverificationdocument/",
+            f"/admin/core/overseasverificationdocument/{nicop_doc.id}/change/",
+            "/admin/core/user/",
+            f"/admin/core/user/{self.citizen.id}/change/",
+            "/admin/core/overseasverificationreviewlog/",
+            "/admin/core/overseasverificationnotification/",
+        )
+
+        # 1 & 2. Both routine SUPER_ADMIN configurations (is_superuser=False and is_superuser=True without group) denied
+        for routine_sa in (self.super_admin, self.site_superuser):
+            sa_client = Client()
+            sa_client.force_login(routine_sa)
+            for admin_path in ("/admin/", "/admin/password_change/", "/admin/core/assistantcommissioner/") + unregistered_paths:
+                resp = sa_client.get(admin_path)
+                self.assertIn(resp.status_code, (302, 403), f"Routine SUPER_ADMIN ({routine_sa.is_superuser=}) accessed {admin_path}: {resp.status_code}")
+                if resp.status_code == 302:
+                    self.assertIn("/admin/login/", resp.url)
+
+            # Routine SUPER_ADMIN retains custom portal dashboard, officer management, and initial intake routing
+            self.assertEqual(sa_client.get("/portal-admin/").status_code, 200)
+            self.assertEqual(sa_client.get("/portal-admin/officers/").status_code, 200)
+            self.assertEqual(sa_client.get("/portal-admin/locations/").status_code, 200)
+            self.assertEqual(sa_client.get("/staff/change-password/").status_code, 200)
+
+        # 3-6. Citizens, Tehsildar, AC, and DC denied Django Admin (and officers get 403 on /admin/password_change/)
+        for actor in (self.citizen, self.teh_khari_1, self.ac_mirpur, self.dc_user):
+            c = Client()
+            c.force_login(actor)
+            resp = c.get("/admin/")
+            self.assertIn(resp.status_code, (302, 403), f"{actor.role} unexpectedly accessed /admin/: {resp.status_code}")
+            self.assertEqual(c.get("/admin/password_change/").status_code, 403, f"{actor.role} password_change bypass")
+
+        # 7. Dedicated synthetic maintenance account with exact group enters permitted reference admins
+        maint_group, _ = Group.objects.get_or_create(name=DJANGO_MAINTENANCE_GROUP_NAME)
+        maint_user = User.objects.create_user(
+            cnic="8220177770999",
+            full_name="Synthetic Maintenance Admin",
+            phone="03007770999",
+            password="MaintPassword#2026",
+            role=User.Role.DC,  # Kept distinct from SUPER_ADMIN in isolated fixture
+            is_staff=True,
+            is_superuser=True,
+            is_active=True,
+        )
+        maint_user.groups.add(maint_group)
+
+        maint_client = Client()
+        maint_client.force_login(maint_user)
+        idx_resp = maint_client.get("/admin/")
+        self.assertEqual(idx_resp.status_code, 200)
+        idx_html = idx_resp.content.decode("utf-8", errors="ignore")
+        for forbidden_label in (
+            "Complaints",
+            "Investigation reports",
+            "Overseas complaint details",
+            "Overseas applicant profiles",
+            "Overseas verification documents",
+            "Users",
+        ):
+            self.assertNotIn(forbidden_label, idx_html)
+        self.assertNotIn("/protected-files/", idx_html)
+        self.assertNotIn("/media/", idx_html)
+
+        # Retained reference models work for viewing/editing, while delete and bulk actions remain blocked
+        ref_models = (
+            ("assistantcommissioner", self.ac_mirpur_obj.id),
+            ("tehsil", self.tehsil_khari.id),
+            ("complaintcategory", self.category.id),
+            ("department", self.dept.id),
+        )
+        for model_slug, obj_id in ref_models:
+            list_url = f"/admin/core/{model_slug}/"
+            list_resp = maint_client.get(list_url)
+            self.assertEqual(list_resp.status_code, 200, list_url)
+            list_html = list_resp.content.decode("utf-8", errors="ignore")
+            self.assertNotIn("/protected-files/", list_html)
+            self.assertNotIn("/media/", list_html)
+            self.assertNotIn("delete_selected", list_html)
+            self.assertEqual(maint_client.get(f"{list_url}{obj_id}/change/").status_code, 200)
+            # Deletion blocked (403) and bulk POST delete_selected ignored/blocked without deleting
+            self.assertEqual(maint_client.get(f"{list_url}{obj_id}/delete/").status_code, 403)
+            self.assertEqual(maint_client.post(f"{list_url}{obj_id}/delete/", {"post": "yes"}).status_code, 403)
+            bulk_resp = maint_client.post(
+                list_url,
+                {"action": "delete_selected", "_selected_action": [str(obj_id)]},
+            )
+            self.assertIn(bulk_resp.status_code, (200, 302, 403))
+
+        self.assertTrue(AssistantCommissioner.objects.filter(id=self.ac_mirpur_obj.id).exists())
+        self.assertTrue(Tehsil.objects.filter(id=self.tehsil_khari.id).exists())
+        self.assertTrue(ComplaintCategory.objects.filter(id=self.category.id).exists())
+        self.assertTrue(Department.objects.filter(id=self.dept.id).exists())
+
+        # 10 & 11. Sensitive models absent from registry and all direct add/change/delete URLs return 404
+        for sensitive_model in (
+            Complaint,
+            InvestigationReport,
+            OverseasComplaintDetails,
+            OverseasApplicantProfile,
+            OverseasVerificationDocument,
+            OverseasVerificationReviewLog,
+            OverseasVerificationNotification,
+            User,
+        ):
+            self.assertNotIn(sensitive_model, admin.site._registry)
+        for dead_path in unregistered_paths:
+            self.assertEqual(maint_client.get(dead_path).status_code, 404, dead_path)
+            self.assertEqual(maint_client.post(dead_path, {}).status_code, 404, dead_path)
+
+        # 9. Inactive or archived maintenance account is denied even while still in the maintenance group
+        maint_user.is_archived = True
+        maint_user.save(update_fields=["is_archived"])
+        self.assertEqual(maint_client.get("/admin/").status_code, 302)
+        maint_user.is_archived = False
+        maint_user.is_active = False
+        maint_user.save(update_fields=["is_active", "is_archived"])
+        self.assertEqual(maint_client.get("/admin/").status_code, 302)
+
+        # 8. Active maintenance access revoked immediately once removed from the maintenance group
+        maint_user.is_active = True
+        maint_user.save(update_fields=["is_active"])
+        maint_client.force_login(maint_user)
+        self.assertEqual(maint_client.get("/admin/").status_code, 200)
+        maint_user.groups.remove(maint_group)
+        self.assertEqual(maint_client.get("/admin/").status_code, 302)
+        self.assertEqual(maint_client.get(f"/admin/core/assistantcommissioner/").status_code, 302)

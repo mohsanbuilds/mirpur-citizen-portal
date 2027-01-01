@@ -29,7 +29,14 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from .decorators import citizen_required, role_required, staff_required, super_admin_required
+from .decorators import citizen_required, render_access_denied, role_required, staff_required, super_admin_required
+from .jurisdiction import (
+    ac_covers_complaint,
+    initial_intake_complaint_q,
+    is_complaint_in_initial_intake,
+    resolve_ac_eligible_tehsil_names,
+    resolve_ac_office,
+)
 from .forms import (
     ACAssignTehsildarForm,
     ACForm,
@@ -41,6 +48,7 @@ from .forms import (
     CitizenComplaintForm,
     CitizenForgotPasswordForm,
     CitizenLoginForm,
+    CitizenLoginOTPForm,
     CitizenPasswordChangeForm,
     CitizenProfileForm,
     CitizenProfilePhotoForm,
@@ -67,12 +75,22 @@ from .forms import (
     OverseasVerificationUnderReviewForm,
     PortalStaffPasswordResetForm,
     ResendVerificationEmailForm,
+    StaffEnrollConfirmForm,
     StaffLoginForm,
+    StaffSecondFactorForm,
     SuperAdminCreateForm,
     SuperAdminForgotPasswordForm,
     SuperAdminSetPasswordForm,
     TehsilForm,
     TehsildarProgressUpdateForm,
+)
+from .citizen_otp import (
+    check_citizen_otp_eligibility,
+    get_citizen_otp_expiry_seconds,
+    get_citizen_otp_remaining_cooldown_seconds,
+    issue_citizen_login_otp,
+    resend_citizen_login_otp,
+    verify_citizen_login_otp,
 )
 from .email_service import (
     build_public_portal_url,
@@ -106,6 +124,7 @@ from .models import (
     AdminAuditLog,
     AdminEmailChangeRequest,
     AssistantCommissioner,
+    CitizenLoginOTPChallenge,
     Complaint,
     ComplaintAuditLog,
     ComplaintCategory,
@@ -113,6 +132,7 @@ from .models import (
     Department,
     EmailVerificationSendLog,
     EmailVerificationToken,
+    EncryptedTOTPDevice,
     InvestigationReport,
     LoginAttempt,
     OverseasApplicantProfile,
@@ -140,6 +160,20 @@ from .overseas_verification import (
     request_more_info_overseas_profile,
     save_overseas_nicop_draft,
     submit_overseas_nicop_application,
+)
+from .otp_crypto import OTPEncryptionError
+from .staff_otp import (
+    STAFF_RECOVERY_ATTEMPT_PREFIX,
+    authorize_staff_enrollment,
+    build_qr_data_uri,
+    build_staff_two_factor_metadata_map,
+    check_staff_totp_eligibility,
+    confirm_staff_totp_enrollment,
+    get_formatted_manual_totp_secret,
+    get_staff_two_factor_state,
+    reset_staff_two_factor,
+    start_staff_totp_enrollment,
+    verify_staff_second_factor,
 )
 from .storage import (
     has_stored_profile_picture,
@@ -224,13 +258,14 @@ def _is_citizen_login_rate_limited(ip: str, bucket: str | None = None) -> bool:
 
 
 def _is_rate_limited(ip, window_seconds=900, max_attempts=5):
-    """Return True if IP has exceeded max failed staff/recovery attempts (isolated from citizen login)."""
+    """Return True if IP has exceeded max failed staff/recovery attempts (isolated from citizen/2FA recovery)."""
     cutoff = timezone.now() - timedelta(seconds=window_seconds)
     count = (
         LoginAttempt.objects.filter(
             ip_address=ip, succeeded=False, timestamp__gte=cutoff
         )
         .exclude(identifier__startswith=CITIZEN_LOGIN_ATTEMPT_PREFIX)
+        .exclude(identifier__startswith=STAFF_RECOVERY_ATTEMPT_PREFIX)
         .count()
     )
     return count >= max_attempts
@@ -1272,14 +1307,183 @@ def citizen_guidelines_page(request):
 # Citizen Authentication
 # ---------------------------------------------------------------------------
 
+CITIZEN_OTP_PENDING_SESSION_KEY = "_citizen_otp_pending"
+
+
+def _clear_pending_citizen_otp_session(request) -> None:
+    """Remove temporary pending citizen 2FA state from the session."""
+    request.session.pop(CITIZEN_OTP_PENDING_SESSION_KEY, None)
+
+
+def _validate_safe_citizen_next_url(request, next_url: str | None) -> str:
+    """Return next_url only if it is an allowed same-host redirect target."""
+    candidate = str(next_url or "").strip()
+    if candidate and url_has_allowed_host_and_scheme(
+        url=candidate,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return candidate
+    return ""
+
+
+def _complete_citizen_login_session(
+    request,
+    user: User,
+    *,
+    next_url: str | None = "",
+    backend: str | None = None,
+):
+    """Finalize authenticated citizen session timestamps and redirect safely."""
+    _clear_pending_citizen_otp_session(request)
+    allowed_backends = set(getattr(settings, "AUTHENTICATION_BACKENDS", []) or [])
+    resolved_backend = (
+        backend
+        if (backend and backend in allowed_backends)
+        else getattr(user, "backend", None)
+    )
+    if resolved_backend and resolved_backend in allowed_backends:
+        login(request, user, backend=resolved_backend)
+    else:
+        login(request, user)
+    now = time.time()
+    request.session["login_time"] = now
+    request.session["last_activity"] = now
+
+    safe_next = _validate_safe_citizen_next_url(request, next_url)
+    if safe_next:
+        return redirect(safe_next)
+    return redirect("citizen_dashboard")
+
+
+def _establish_citizen_otp_pending_session(
+    request,
+    user: User,
+    *,
+    next_url: str | None = "",
+):
+    """Issue a citizen email OTP, rotate the anonymous session key, and store minimal pending state."""
+    safe_next = _validate_safe_citizen_next_url(request, next_url)
+    issue_res = issue_citizen_login_otp(user, request=request)
+
+    _clear_pending_citizen_otp_session(request)
+    request.session.cycle_key()
+
+    configured_backends = list(getattr(settings, "AUTHENTICATION_BACKENDS", []) or [])
+    selected_backend = getattr(user, "backend", None)
+    if not selected_backend or selected_backend not in configured_backends:
+        selected_backend = (
+            configured_backends[0]
+            if configured_backends
+            else "core.backends.VerifiedPortalModelBackend"
+        )
+
+    now_ts = int(time.time())
+    pending_ttl = max(get_citizen_otp_expiry_seconds() + 300, 600)
+    request.session[CITIZEN_OTP_PENDING_SESSION_KEY] = {
+        "user_id": int(user.pk),
+        "challenge_id": int(issue_res.challenge_id) if issue_res.challenge_id is not None else None,
+        "backend": str(selected_backend),
+        "issued_at": now_ts,
+        "expires_at": now_ts + pending_ttl,
+        "next": safe_next,
+        "flash_error": "" if issue_res.delivered else (issue_res.message or "We could not send your verification code right now."),
+        "flash_notice": issue_res.message if issue_res.delivered else "",
+    }
+    request.session.modified = True
+    return redirect("citizen_login_otp_verify")
+
+
+def _resolve_pending_citizen_otp_context(request):
+    """Validate current request/session state for citizen OTP verification or resend.
+
+    Returns (pending_dict, pending_user, early_response). If early_response is not None,
+    the caller must return it immediately.
+    """
+    if request.user.is_authenticated:
+        if request.user.role != User.Role.CITIZEN:
+            return (
+                None,
+                None,
+                render_access_denied(
+                    request,
+                    "Access restricted to citizen sign-in verification.",
+                    title="Citizen Verification Only",
+                ),
+            )
+        if getattr(request.user, "needs_email_verification", False):
+            pending_email = getattr(request.user, "email", "") or ""
+            _clear_pending_citizen_otp_session(request)
+            logout(request)
+            if pending_email:
+                request.session["pending_verification_email"] = pending_email
+            return (None, None, redirect("/login/?error=unverified"))
+        _clear_pending_citizen_otp_session(request)
+        return (None, None, redirect("citizen_dashboard"))
+
+    if not getattr(settings, "OTP_2FA_ENABLED", False):
+        _clear_pending_citizen_otp_session(request)
+        return (None, None, redirect("login"))
+
+    pending = request.session.get(CITIZEN_OTP_PENDING_SESSION_KEY)
+    if not isinstance(pending, dict) or not pending.get("user_id"):
+        _clear_pending_citizen_otp_session(request)
+        if request.method == "POST":
+            messages.warning(
+                request,
+                "Your verification session has expired or could not be found. Please sign in again.",
+            )
+        return (None, None, redirect("login"))
+
+    try:
+        expires_at = float(pending.get("expires_at") or 0)
+    except (TypeError, ValueError):
+        expires_at = 0
+    if time.time() > expires_at:
+        _clear_pending_citizen_otp_session(request)
+        messages.warning(
+            request,
+            "Your verification session has expired. Please sign in again.",
+        )
+        return (None, None, redirect("login"))
+
+    pending_user = User.objects.filter(pk=pending.get("user_id")).first()
+    eligible, reason, err_msg = check_citizen_otp_eligibility(pending_user)
+    if not eligible:
+        _clear_pending_citizen_otp_session(request)
+        if reason == "inactive_account":
+            return (None, None, redirect("/login/?error=deactivated"))
+        if reason == "unverified_email":
+            if pending_user and pending_user.email:
+                request.session["pending_verification_email"] = pending_user.email
+            return (None, None, redirect("/login/?error=unverified"))
+        messages.error(request, err_msg)
+        return (None, None, redirect("login"))
+
+    challenge_id = pending.get("challenge_id")
+    if challenge_id is not None:
+        challenge_exists = CitizenLoginOTPChallenge.objects.filter(
+            pk=challenge_id,
+            user=pending_user,
+        ).exists()
+        if not challenge_exists:
+            _clear_pending_citizen_otp_session(request)
+            messages.warning(
+                request,
+                "Your verification challenge is no longer valid. Please sign in again.",
+            )
+            return (None, None, redirect("login"))
+
+    return (pending, pending_user, None)
+
+
 def login_view(request):
     """Citizen login supporting either 13-digit CNIC or unique verified citizen email + password.
 
-    - Authenticated citizens are redirected to their dashboard or safe next destination.
-    - CNIC login preserves full legacy compatibility (including email-less accounts) and verification prompts.
-    - Email login requires a unique case-insensitive match across all roles, CITIZEN role, active status,
-      and verified email (`is_email_verified=True`), failing closed with generic messages.
-    - Session timestamps are initialized on login and `next` redirects are host/scheme validated.
+    - When OTP_2FA_ENABLED=False, preserves existing direct session login behavior.
+    - When OTP_2FA_ENABLED=True, password verification establishes an anonymous pending OTP
+      challenge via Citizen Email OTP before any Django login() occurs, and legacy accounts
+      without a verified email are routed to email verification/correction without bypass.
     """
     if request.user.is_authenticated:
         if request.user.role == User.Role.CITIZEN:
@@ -1293,6 +1497,8 @@ def login_view(request):
     form = CitizenLoginForm(request.POST or None)
     error_message = None
     show_verification_route = False
+    verification_route_query = ""
+    otp_2fa_enabled = bool(getattr(settings, "OTP_2FA_ENABLED", False))
 
     # Handle query param errors (e.g. ?error=expired, ?error=deactivated, ?error=unverified)
     error_param = request.GET.get("error")
@@ -1305,7 +1511,10 @@ def login_view(request):
         show_verification_route = True
 
     if request.method == "POST":
+        _clear_pending_citizen_otp_session(request)
+        _clear_pending_staff_otp_session(request)
         client_ip = get_verified_client_ip(request)
+        next_url = request.GET.get("next") or request.POST.get("next")
         if _is_citizen_login_rate_limited(client_ip):
             error_message = (
                 "Too many failed sign-in attempts. Please wait 15 minutes before trying again."
@@ -1334,26 +1543,46 @@ def login_view(request):
                             request.session["pending_verification_email"] = user.email
                         error_message = "Please verify your email before signing in."
                         show_verification_route = True
+                    elif getattr(user, "is_archived", False):
+                        _record_attempt(client_ip, rate_bucket, succeeded=False)
+                        error_message = "Your account has been deactivated. Please contact portal support."
+                    elif otp_2fa_enabled:
+                        user_email = str(getattr(user, "email", "") or "").strip()
+                        if not user_email or not getattr(user, "is_email_verified", False):
+                            _record_attempt(client_ip, rate_bucket, succeeded=False)
+                            if user_email:
+                                request.session["pending_verification_email"] = user_email
+                                error_message = (
+                                    "Please verify your email before signing in. "
+                                    "A verified email address is required for two-factor verification."
+                                )
+                            else:
+                                request.session.pop("pending_verification_email", None)
+                                error_message = (
+                                    "A verified email address is required for two-factor verification. "
+                                    "Please add and verify your email address before signing in."
+                                )
+                                verification_route_query = "?correct=1"
+                            show_verification_route = True
+                        else:
+                            _record_attempt(client_ip, rate_bucket, succeeded=True)
+                            return _establish_citizen_otp_pending_session(
+                                request,
+                                user,
+                                next_url=next_url,
+                            )
                     else:
                         _record_attempt(client_ip, rate_bucket, succeeded=True)
-                        login(request, user)
-                        now = time.time()
-                        request.session["login_time"] = now
-                        request.session["last_activity"] = now
-
-                        next_url = request.GET.get("next") or request.POST.get("next")
-                        if next_url and url_has_allowed_host_and_scheme(
-                            url=next_url,
-                            allowed_hosts={request.get_host()},
-                            require_https=request.is_secure(),
-                        ):
-                            return redirect(next_url)
-                        return redirect("citizen_dashboard")
+                        return _complete_citizen_login_session(
+                            request,
+                            user,
+                            next_url=next_url,
+                        )
                 else:
                     _record_attempt(client_ip, rate_bucket, succeeded=False)
                     candidate = User.objects.filter(cnic=normalized_id).first()
                     if candidate and candidate.check_password(password):
-                        if not candidate.is_active:
+                        if not candidate.is_active or getattr(candidate, "is_archived", False):
                             error_message = "Your account has been deactivated. Please contact portal support."
                         elif getattr(candidate, "needs_email_verification", False):
                             if candidate.email:
@@ -1389,19 +1618,17 @@ def login_view(request):
 
                 if authenticated_user is not None:
                     _record_attempt(client_ip, rate_bucket, succeeded=True)
-                    login(request, authenticated_user)
-                    now = time.time()
-                    request.session["login_time"] = now
-                    request.session["last_activity"] = now
-
-                    next_url = request.GET.get("next") or request.POST.get("next")
-                    if next_url and url_has_allowed_host_and_scheme(
-                        url=next_url,
-                        allowed_hosts={request.get_host()},
-                        require_https=request.is_secure(),
-                    ):
-                        return redirect(next_url)
-                    return redirect("citizen_dashboard")
+                    if otp_2fa_enabled:
+                        return _establish_citizen_otp_pending_session(
+                            request,
+                            authenticated_user,
+                            next_url=next_url,
+                        )
+                    return _complete_citizen_login_session(
+                        request,
+                        authenticated_user,
+                        next_url=next_url,
+                    )
                 _record_attempt(client_ip, rate_bucket, succeeded=False)
                 error_message = generic_email_error
         elif request.POST.get("identifier") or request.POST.get("cnic"):
@@ -1414,9 +1641,126 @@ def login_view(request):
             "form": form,
             "error_message": error_message,
             "show_verification_route": show_verification_route,
+            "verification_route_query": verification_route_query,
             "next": request.GET.get("next", ""),
         },
     )
+
+
+@never_cache
+def citizen_login_otp_verify_view(request):
+    """Display and verify the citizen's 6-digit email OTP while keeping user anonymous until verified."""
+    pending, pending_user, early_response = _resolve_pending_citizen_otp_context(request)
+    if early_response is not None:
+        return early_response
+
+    form = CitizenLoginOTPForm(request.POST or None)
+    error_message = ""
+    notice_message = ""
+
+    if request.method == "GET":
+        error_message = str(pending.pop("flash_error", "") or "")
+        notice_message = str(pending.pop("flash_notice", "") or "")
+        if error_message or notice_message:
+            request.session[CITIZEN_OTP_PENDING_SESSION_KEY] = pending
+            request.session.modified = True
+    elif request.method == "POST" and form.is_valid():
+        challenge_id = pending.get("challenge_id")
+        if challenge_id is None:
+            error_message = (
+                "No active verification code is available yet. "
+                "Please click Resend Verification Code below."
+            )
+        else:
+            ver_res = verify_citizen_login_otp(
+                user=pending_user,
+                raw_code=form.cleaned_data["otp_code"],
+                challenge_id=challenge_id,
+            )
+            if ver_res.verified:
+                verified_user = User.objects.filter(pk=pending_user.pk).first()
+                eligible_after, reason_after, err_after = check_citizen_otp_eligibility(verified_user)
+                if not eligible_after:
+                    _clear_pending_citizen_otp_session(request)
+                    if reason_after == "inactive_account":
+                        return redirect("/login/?error=deactivated")
+                    messages.error(request, err_after)
+                    return redirect("login")
+                return _complete_citizen_login_session(
+                    request,
+                    verified_user,
+                    next_url=pending.get("next", ""),
+                    backend=pending.get("backend"),
+                )
+
+            if ver_res.reason in (
+                "user_missing",
+                "invalid_role",
+                "inactive_account",
+                "archived_account",
+                "missing_email",
+                "unverified_email",
+                "challenge_not_found",
+            ):
+                _clear_pending_citizen_otp_session(request)
+                messages.error(request, ver_res.message)
+                return redirect("login")
+
+            error_message = ver_res.message
+            if ver_res.reason == "invalid_code" and ver_res.attempts_remaining > 0:
+                suffix = "attempt" if ver_res.attempts_remaining == 1 else "attempts"
+                error_message = f"{ver_res.message} ({ver_res.attempts_remaining} {suffix} remaining.)"
+
+    expiry_minutes = max(1, get_citizen_otp_expiry_seconds() // 60)
+    cooldown_seconds = get_citizen_otp_remaining_cooldown_seconds(pending_user)
+    return render(
+        request,
+        "login_otp.html",
+        {
+            "form": form,
+            "masked_email": mask_email_address(pending_user.email),
+            "expiry_minutes": expiry_minutes,
+            "cooldown_seconds": cooldown_seconds,
+            "has_active_challenge": pending.get("challenge_id") is not None,
+            "error_message": error_message,
+            "notice_message": notice_message,
+        },
+    )
+
+
+@never_cache
+@require_POST
+def citizen_login_otp_resend_view(request):
+    """CSRF-protected POST endpoint to resend citizen login OTP and update pending challenge ID."""
+    pending, pending_user, early_response = _resolve_pending_citizen_otp_context(request)
+    if early_response is not None:
+        return early_response
+
+    resend_res = resend_citizen_login_otp(pending_user, request=request)
+    if resend_res.delivered:
+        pending["challenge_id"] = int(resend_res.challenge_id)
+        pending["flash_notice"] = resend_res.message
+        pending["flash_error"] = ""
+    else:
+        pending["flash_error"] = resend_res.message
+        pending["flash_notice"] = ""
+    request.session[CITIZEN_OTP_PENDING_SESSION_KEY] = pending
+    request.session.modified = True
+    return redirect("citizen_login_otp_verify")
+
+
+@never_cache
+@require_POST
+def citizen_login_otp_cancel_view(request):
+    """Cancel pending citizen 2FA state and return cleanly to the citizen sign-in page."""
+    if request.user.is_authenticated and request.user.role != User.Role.CITIZEN:
+        return render_access_denied(
+            request,
+            "Access restricted to citizen sign-in verification.",
+            title="Citizen Verification Only",
+        )
+    _clear_pending_citizen_otp_session(request)
+    return redirect("login")
 
 
 def register_view(request):
@@ -1588,12 +1932,25 @@ def verify_email_pending_view(request):
     delivery_error = request.session.pop("pending_verification_delivery_error", False)
     rate_msg = str(request.session.pop("pending_verification_rate_msg", "") or "")
     notice_msg = str(request.session.pop("pending_verification_notice", "") or "")
+    show_correct_form = request.GET.get("correct") == "1"
     return _render_verify_email_pending(
         request,
+        show_correct_form=show_correct_form,
         rate_limit_message=rate_msg,
         delivery_error=delivery_error,
         notice_message=notice_msg,
     )
+
+
+def _is_citizen_eligible_for_verification_setup(user: User | None) -> bool:
+    """Return True if a citizen still requires email verification or 2FA email setup."""
+    if user is None or user.role != User.Role.CITIZEN or not user.is_active:
+        return False
+    if getattr(user, "needs_email_verification", False):
+        return True
+    if getattr(settings, "OTP_2FA_ENABLED", False) and not getattr(user, "is_archived", False):
+        return (not str(getattr(user, "email", "") or "").strip()) or (not bool(user.is_email_verified))
+    return False
 
 
 @require_POST
@@ -1620,18 +1977,17 @@ def verify_email_resend_view(request):
         return _render_verify_email_pending(request, resend_form=resend_form)
 
     request.session["pending_verification_email"] = target_email
-    candidate = (
-        User.objects.filter(
-            email__iexact=target_email,
-            role=User.Role.CITIZEN,
-            is_active=True,
-            email_verification_required=True,
-            is_email_verified=False,
-        )
-        .order_by("-created_at")
-        .first()
+    candidate_qs = User.objects.filter(
+        email__iexact=target_email,
+        role=User.Role.CITIZEN,
+        is_active=True,
+        is_archived=False,
+        is_email_verified=False,
     )
-    limit_user = candidate if (candidate and candidate.needs_email_verification) else None
+    if not getattr(settings, "OTP_2FA_ENABLED", False):
+        candidate_qs = candidate_qs.filter(email_verification_required=True)
+    candidate = candidate_qs.order_by("-created_at").first()
+    limit_user = candidate if _is_citizen_eligible_for_verification_setup(candidate) else None
 
     allowed, _retry_after, rate_msg = check_verification_send_limits(
         target_email, client_ip, user=limit_user
@@ -1640,7 +1996,7 @@ def verify_email_resend_view(request):
         request.session["pending_verification_rate_msg"] = rate_msg
         return redirect("verify_email_pending")
 
-    if candidate and candidate.is_active and candidate.needs_email_verification:
+    if _is_citizen_eligible_for_verification_setup(candidate):
         sent_ok, err_code = issue_and_send_verification_email(
             candidate,
             request=request,
@@ -1665,7 +2021,7 @@ def verify_email_resend_view(request):
 
 @require_POST
 def verify_email_correct_view(request):
-    """Allow correcting a pending registration's email after proving CNIC + password control."""
+    """Allow correcting or adding an unverified citizen's email after proving CNIC + password control."""
     correct_form = CorrectPendingEmailForm(request.POST)
     client_ip = get_verified_client_ip(request)
 
@@ -1691,8 +2047,7 @@ def verify_email_correct_view(request):
     pending_user = User.objects.filter(cnic=cnic, role=User.Role.CITIZEN).first()
     if (
         pending_user is None
-        or not pending_user.is_active
-        or not pending_user.needs_email_verification
+        or not _is_citizen_eligible_for_verification_setup(pending_user)
         or not pending_user.check_password(password)
     ):
         _record_attempt(client_ip, cnic, succeeded=False)
@@ -1738,7 +2093,7 @@ def verify_email_correct_view(request):
     try:
         with transaction.atomic():
             locked_user = User.objects.select_for_update().get(pk=pending_user.pk)
-            if not locked_user.is_active or not locked_user.needs_email_verification:
+            if not _is_citizen_eligible_for_verification_setup(locked_user):
                 correct_form.add_error(None, "This account is not eligible for pending email updates.")
                 return _render_verify_email_pending(
                     request,
@@ -1749,7 +2104,16 @@ def verify_email_correct_view(request):
             locked_user.email = new_email
             locked_user.is_email_verified = False
             locked_user.email_verified_at = None
-            locked_user.save(update_fields=["email", "is_email_verified", "email_verified_at", "updated_at"])
+            locked_user.email_verification_required = True
+            locked_user.save(
+                update_fields=[
+                    "email",
+                    "is_email_verified",
+                    "email_verified_at",
+                    "email_verification_required",
+                    "updated_at",
+                ]
+            )
     except IntegrityError:
         correct_form.add_error(
             "new_email",
@@ -1917,16 +2281,8 @@ def verify_email_confirm_view(request, token):
 
 
 def _invalidate_user_sessions(user, exclude_session_key=None):
-    """Invalidate active database sessions for a user (optionally keeping current session)."""
-    try:
-        for session_obj in Session.objects.filter(expire_date__gte=timezone.now()):
-            if exclude_session_key and session_obj.session_key == exclude_session_key:
-                continue
-            session_data = session_obj.get_decoded()
-            if str(session_data.get("_auth_user_id")) == str(user.pk):
-                session_obj.delete()
-    except Exception:
-        pass
+    """Invalidate active and pending 2FA database sessions for a user (optionally keeping current)."""
+    invalidate_user_sessions(user.pk, exclude_session_key=exclude_session_key)
 
 
 @never_cache
@@ -2265,15 +2621,11 @@ def super_admin_password_reset_complete_view(request):
     """Confirmation page after successful Super Administrator self-service password reset."""
     return render(request, "staff/super_admin_password_reset_complete.html")
 
-    def get_form_kwargs(self):
-        kwargs = super().get_form_kwargs()
-        kwargs["request"] = self.request
-        return kwargs
-
 
 @require_POST
 def logout_view(request):
     """Secure POST logout for citizens."""
+    _clear_pending_citizen_otp_session(request)
     logout(request)
     return redirect("login")
 
@@ -2553,21 +2905,12 @@ def citizen_complaint_resolution_report_download(request, complaint_id):
         )
 
     authorized = False
-    if user.role in (User.Role.SUPER_ADMIN, User.Role.DC):
+    if user.role == User.Role.DC:
         authorized = True
     elif user.role == User.Role.AC:
-        clean_tehsil = (user.tehsil or "").replace("AC ", "").strip()
-        if complaint_obj.assignment_route == Complaint.AssignmentRoute.AC and (
-            complaint_obj.assigned_ac_id == user.id
-            or (
-                complaint_obj.ac
-                and complaint_obj.ac.name in (user.tehsil, clean_tehsil, f"AC {clean_tehsil}")
-            )
-        ):
-            authorized = True
+        authorized = _ac_user_covers_complaint(user, complaint_obj)
     elif user.role == User.Role.TEHSILDAR:
-        if complaint_obj.assigned_tehsildar_id == user.id:
-            authorized = True
+        authorized = _tehsildar_currently_assigned(user, complaint_obj)
 
     if not authorized:
         return HttpResponseForbidden("Access denied: You do not have permission to download this report.")
@@ -3386,13 +3729,203 @@ def citizen_session_refresh_api(request):
 # Separate Staff Authentication
 # ---------------------------------------------------------------------------
 
+STAFF_OTP_PENDING_SESSION_KEY = "_staff_otp_pending"
+
+
+def _clear_pending_staff_otp_session(request) -> None:
+    """Remove temporary pending staff 2FA state from the session."""
+    request.session.pop(STAFF_OTP_PENDING_SESSION_KEY, None)
+
+
+def _validate_safe_staff_next_url(request, next_url: str | None) -> str:
+    """Return next_url only if it passes Django's host/scheme safety check."""
+    candidate = str(next_url or "").strip()
+    if candidate and url_has_allowed_host_and_scheme(
+        url=candidate,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return candidate
+    return ""
+
+
+def _resolve_staff_post_login_destination(request, user: User, *, next_url: str | None = "") -> str:
+    """Compute final staff destination URL or named URL while enforcing Super Admin password change."""
+    if user.role == User.Role.SUPER_ADMIN and user.must_change_password:
+        return "staff_change_password"
+    safe_next = _validate_safe_staff_next_url(request, next_url)
+    if safe_next:
+        return safe_next
+    return "staff_dashboard"
+
+
+def _complete_staff_login_session(
+    request,
+    user: User,
+    *,
+    next_url: str | None = "",
+    backend: str | None = None,
+    perform_redirect: bool = True,
+):
+    """Finalize authenticated staff session strictly after second-factor or legacy login."""
+    _clear_pending_staff_otp_session(request)
+    allowed_backends = set(getattr(settings, "AUTHENTICATION_BACKENDS", []) or [])
+    resolved_backend = (
+        backend
+        if (backend and backend in allowed_backends)
+        else getattr(user, "backend", None)
+    )
+    if resolved_backend and resolved_backend in allowed_backends:
+        login(request, user, backend=resolved_backend)
+    else:
+        login(request, user)
+
+    if user.role != User.Role.SUPER_ADMIN and user.must_change_password:
+        user.must_change_password = False
+        user.save(update_fields=["must_change_password"])
+
+    dest = _resolve_staff_post_login_destination(request, user, next_url=next_url)
+    if perform_redirect:
+        return redirect(dest)
+    return reverse(dest) if dest in ("staff_change_password", "staff_dashboard") else dest
+
+
+def _establish_staff_otp_pending_session(
+    request,
+    user: User,
+    *,
+    mode: str,
+    device_id: int | None = None,
+    next_url: str | None = "",
+):
+    """Rotate anonymous session key and store minimal pending staff 2FA state (never secrets)."""
+    safe_next = _validate_safe_staff_next_url(request, next_url)
+    _clear_pending_staff_otp_session(request)
+    request.session.cycle_key()
+
+    configured_backends = list(getattr(settings, "AUTHENTICATION_BACKENDS", []) or [])
+    selected_backend = getattr(user, "backend", None)
+    if not selected_backend or selected_backend not in configured_backends:
+        selected_backend = (
+            configured_backends[0]
+            if configured_backends
+            else "core.backends.VerifiedPortalModelBackend"
+        )
+
+    now_ts = int(time.time())
+    ttl = 600 if mode == "enroll" else 300
+    request.session[STAFF_OTP_PENDING_SESSION_KEY] = {
+        "user_id": int(user.pk),
+        "mode": mode,
+        "device_id": int(device_id) if device_id is not None else None,
+        "backend": str(selected_backend),
+        "issued_at": now_ts,
+        "expires_at": now_ts + ttl,
+        "next": safe_next,
+    }
+    request.session.modified = True
+    if mode == "enroll":
+        return redirect("staff_login_totp_enroll")
+    return redirect("staff_login_totp_verify")
+
+
+def _resolve_pending_staff_otp_context(request, *, expected_mode: str):
+    """Validate anonymous pending staff 2FA session state without authenticating the user."""
+    if request.user.is_authenticated:
+        if request.user.role == User.Role.CITIZEN:
+            return (
+                None,
+                None,
+                render_access_denied(
+                    request,
+                    "Access denied: Staff two-factor verification is restricted to official staff accounts.",
+                    title="Staff Portal Restricted",
+                ),
+            )
+        _clear_pending_staff_otp_session(request)
+        return (None, None, redirect("staff_dashboard"))
+
+    if not getattr(settings, "OTP_2FA_ENABLED", False):
+        _clear_pending_staff_otp_session(request)
+        return (None, None, redirect("staff_login"))
+
+    pending = request.session.get(STAFF_OTP_PENDING_SESSION_KEY)
+    if not isinstance(pending, dict) or not pending.get("user_id") or pending.get("mode") != expected_mode:
+        _clear_pending_staff_otp_session(request)
+        if request.method == "POST":
+            messages.warning(
+                request,
+                "Your verification session has expired or could not be found. Please sign in again.",
+            )
+        return (None, None, redirect("staff_login"))
+
+    try:
+        expires_at = float(pending.get("expires_at") or 0)
+    except (TypeError, ValueError):
+        expires_at = 0
+    if time.time() > expires_at:
+        _clear_pending_staff_otp_session(request)
+        messages.warning(
+            request,
+            "Your staff two-factor verification session expired. Please sign in again.",
+        )
+        return (None, None, redirect("staff_login"))
+
+    pending_user = User.objects.filter(pk=pending.get("user_id")).first()
+    eligible, reason, err_msg = check_staff_totp_eligibility(pending_user)
+    if not eligible:
+        _clear_pending_staff_otp_session(request)
+        if reason == "archived_account":
+            return (None, None, redirect("/staff/login/?error=archived"))
+        if reason == "inactive_account":
+            return (None, None, redirect("/staff/login/?error=deactivated"))
+        messages.error(request, err_msg)
+        return (None, None, redirect("staff_login"))
+
+    state = get_staff_two_factor_state(pending_user)
+    if expected_mode == "verify":
+        if not state.is_enrolled:
+            _clear_pending_staff_otp_session(request)
+            messages.warning(
+                request,
+                "Your authenticator status changed and requires fresh enrollment. Please sign in again.",
+            )
+            return (None, None, redirect("staff_login"))
+    elif expected_mode == "enroll":
+        if state.is_enrolled or not state.is_authorized:
+            _clear_pending_staff_otp_session(request)
+            messages.warning(
+                request,
+                "Enrollment authorization changed. Please sign in again.",
+            )
+            return (None, None, redirect("staff_login"))
+        device_id = pending.get("device_id")
+        device_exists = (
+            device_id is not None
+            and EncryptedTOTPDevice.objects.filter(
+                pk=device_id,
+                user=pending_user,
+                confirmed=False,
+            ).exists()
+        )
+        if not device_exists:
+            _clear_pending_staff_otp_session(request)
+            messages.warning(
+                request,
+                "Your enrollment setup expired or was reset. Please sign in again.",
+            )
+            return (None, None, redirect("staff_login"))
+
+    return (pending, pending_user, None)
+
+
 def staff_login_view(request):
     """Dedicated official staff sign-in using CNIC OR email and password.
 
-    - No login role dropdown: role is read from the database.
-    - Resolves CNIC or email unambiguously with case-insensitive email matching.
-    - Rate-limits failed attempts: 10 failures per IP in a 5-minute window.
-    - Citizens are rejected with a helpful redirect link.
+    - When OTP_2FA_ENABLED=False, preserves existing direct staff login behavior.
+    - When OTP_2FA_ENABLED=True, never calls login() after password verification alone;
+      routes enrolled staff to TOTP/recovery verification, authorized un-enrolled staff to
+      restricted QR enrollment, and blocks unauthorized un-enrolled staff without login.
     """
     if request.user.is_authenticated:
         if not request.user.is_active or getattr(request.user, "is_archived", False):
@@ -3405,6 +3938,7 @@ def staff_login_view(request):
     form = StaffLoginForm(request.POST or None)
     error_message = None
     is_citizen_error = False
+    otp_2fa_enabled = bool(getattr(settings, "OTP_2FA_ENABLED", False))
 
     if request.method == "GET":
         err_param = request.GET.get("error", "").strip().lower()
@@ -3414,7 +3948,10 @@ def staff_login_view(request):
             error_message = "Your official account has been deactivated. Contact the Super Administrator."
 
     if request.method == "POST":
+        _clear_pending_staff_otp_session(request)
+        _clear_pending_citizen_otp_session(request)
         ip = get_verified_client_ip(request)
+        next_url = request.GET.get("next") or request.POST.get("next")
         # Check rate limit before processing
         if _is_rate_limited(ip):
             error_message = (
@@ -3444,21 +3981,52 @@ def staff_login_view(request):
                         "This portal is restricted to authorized administrative officers. "
                         "Citizens please sign in at the Citizen Portal."
                     )
+                elif otp_2fa_enabled:
+                    state = get_staff_two_factor_state(user)
+                    if state.is_enrolled:
+                        return _establish_staff_otp_pending_session(
+                            request,
+                            user,
+                            mode="verify",
+                            next_url=next_url,
+                        )
+                    if state.is_authorized:
+                        try:
+                            device = start_staff_totp_enrollment(user)
+                        except OTPEncryptionError:
+                            logger.error(
+                                "Staff TOTP enrollment failed due to encryption configuration error (user_id=%s)",
+                                user.pk,
+                            )
+                            error_message = (
+                                "Two-factor encryption configuration is unavailable. "
+                                "Please contact your portal system administrator."
+                            )
+                        else:
+                            return _establish_staff_otp_pending_session(
+                                request,
+                                user,
+                                mode="enroll",
+                                device_id=device.pk,
+                                next_url=next_url,
+                            )
+                    else:
+                        if user.role == User.Role.SUPER_ADMIN:
+                            error_message = (
+                                "Two-factor authenticator enrollment is required before signing in. "
+                                "Contact the portal owner to authorize initial Super Administrator enrollment via the server CLI."
+                            )
+                        else:
+                            error_message = (
+                                "Two-factor authenticator enrollment has not been authorized for your account yet. "
+                                "Please contact your Super Administrator to authorize enrollment."
+                            )
                 else:
-                    login(request, user)
-                    if user.role == User.Role.SUPER_ADMIN and user.must_change_password:
-                        return redirect("staff_change_password")
-                    if user.role != User.Role.SUPER_ADMIN and user.must_change_password:
-                        user.must_change_password = False
-                        user.save(update_fields=["must_change_password"])
-                    next_url = request.GET.get("next") or request.POST.get("next")
-                    if next_url and url_has_allowed_host_and_scheme(
-                        url=next_url,
-                        allowed_hosts={request.get_host()},
-                        require_https=request.is_secure(),
-                    ):
-                        return redirect(next_url)
-                    return redirect("staff_dashboard")
+                    return _complete_staff_login_session(
+                        request,
+                        user,
+                        next_url=next_url,
+                    )
             else:
                 _record_attempt(ip, identifier, succeeded=False)
                 if user_candidate and getattr(user_candidate, "is_archived", False):
@@ -3480,9 +4048,202 @@ def staff_login_view(request):
     )
 
 
+@never_cache
+def staff_login_totp_verify_view(request):
+    """Display and verify staff TOTP or single-use recovery code while keeping user anonymous until verified."""
+    pending, pending_user, early_response = _resolve_pending_staff_otp_context(
+        request,
+        expected_mode="verify",
+    )
+    if early_response is not None:
+        return early_response
+
+    form = StaffSecondFactorForm(request.POST or None)
+    error_message = ""
+
+    if request.method == "POST" and form.is_valid():
+        client_ip = get_verified_client_ip(request)
+        try:
+            res = verify_staff_second_factor(
+                user=pending_user,
+                raw_code=form.cleaned_data["code"],
+                ip_address=client_ip,
+            )
+        except OTPEncryptionError:
+            logger.error(
+                "Staff TOTP verification failed due to encryption configuration error (user_id=%s)",
+                pending_user.pk,
+            )
+            error_message = (
+                "Two-factor encryption configuration is unavailable. "
+                "Please contact your portal system administrator."
+            )
+        else:
+            if res.verified:
+                verified_user = User.objects.filter(pk=pending_user.pk).first()
+                eligible_after, _, err_after = check_staff_totp_eligibility(verified_user)
+                if not eligible_after:
+                    _clear_pending_staff_otp_session(request)
+                    messages.error(request, err_after)
+                    return redirect("staff_login")
+                if res.method == "recovery_code":
+                    messages.warning(
+                        request,
+                        "You signed in using a one-time recovery code. Each recovery code works once; "
+                        "contact your Super Administrator if you need to reset or replace your authenticator device.",
+                    )
+                return _complete_staff_login_session(
+                    request,
+                    verified_user,
+                    next_url=pending.get("next", ""),
+                    backend=pending.get("backend"),
+                )
+
+            if res.reason in ("user_missing", "invalid_role", "inactive_account", "archived_account", "device_missing"):
+                _clear_pending_staff_otp_session(request)
+                messages.error(request, res.message)
+                return redirect("staff_login")
+
+            error_message = res.message
+
+    return render(
+        request,
+        "staff/login_verify_totp.html",
+        {
+            "form": form,
+            "staff_role_display": pending_user.get_role_display(),
+            "masked_cnic": f"*****-*******-{pending_user.cnic[-1]}" if len(pending_user.cnic) == 13 else "*************",
+            "error_message": error_message,
+        },
+    )
+
+
+@never_cache
+def staff_login_totp_enroll_view(request):
+    """Restricted anonymous enrollment view: renders QR code once and completes login only on TOTP confirmation."""
+    pending, pending_user, early_response = _resolve_pending_staff_otp_context(
+        request,
+        expected_mode="enroll",
+    )
+    if early_response is not None:
+        return early_response
+
+    form = StaffEnrollConfirmForm(request.POST or None)
+    error_message = ""
+    device = EncryptedTOTPDevice.objects.filter(
+        pk=pending.get("device_id"),
+        user=pending_user,
+        confirmed=False,
+    ).first()
+    if device is None:
+        _clear_pending_staff_otp_session(request)
+        messages.warning(request, "Your enrollment session expired or was reset. Please sign in again.")
+        return redirect("staff_login")
+
+    if request.method == "POST" and form.is_valid():
+        try:
+            res, recovery_codes = confirm_staff_totp_enrollment(
+                user=pending_user,
+                device_id=device.pk,
+                raw_code=form.cleaned_data["otp_code"],
+            )
+        except OTPEncryptionError:
+            logger.error(
+                "Staff TOTP enrollment confirmation failed due to encryption config error (user_id=%s)",
+                pending_user.pk,
+            )
+            error_message = (
+                "Two-factor encryption configuration is unavailable. "
+                "Please contact your portal system administrator."
+            )
+        else:
+            if res.verified:
+                verified_user = User.objects.filter(pk=pending_user.pk).first()
+                eligible_after, _, err_after = check_staff_totp_eligibility(verified_user)
+                if not eligible_after:
+                    _clear_pending_staff_otp_session(request)
+                    messages.error(request, err_after)
+                    return redirect("staff_login")
+
+                continue_url = _complete_staff_login_session(
+                    request,
+                    verified_user,
+                    next_url=pending.get("next", ""),
+                    backend=pending.get("backend"),
+                    perform_redirect=False,
+                )
+                return render(
+                    request,
+                    "staff/enroll_recovery_codes.html",
+                    {
+                        "staff_name": verified_user.full_name,
+                        "staff_role_display": verified_user.get_role_display(),
+                        "recovery_codes": recovery_codes,
+                        "continue_url": continue_url,
+                    },
+                )
+
+            if res.reason in (
+                "user_missing",
+                "invalid_role",
+                "inactive_account",
+                "archived_account",
+                "not_authorized",
+                "already_enrolled",
+                "device_missing",
+            ):
+                _clear_pending_staff_otp_session(request)
+                messages.error(request, res.message)
+                return redirect("staff_login")
+
+            error_message = res.message
+
+    try:
+        otpauth_uri = device.config_url
+        qr_data_uri = build_qr_data_uri(otpauth_uri)
+        manual_secret = get_formatted_manual_totp_secret(device)
+    except OTPEncryptionError:
+        _clear_pending_staff_otp_session(request)
+        messages.error(
+            request,
+            "Two-factor encryption configuration is unavailable. Please contact your portal system administrator.",
+        )
+        return redirect("staff_login")
+    finally:
+        otpauth_uri = ""
+
+    return render(
+        request,
+        "staff/login_enroll_totp.html",
+        {
+            "form": form,
+            "staff_name": pending_user.full_name,
+            "staff_role_display": pending_user.get_role_display(),
+            "qr_data_uri": qr_data_uri,
+            "manual_secret": manual_secret,
+            "error_message": error_message,
+        },
+    )
+
+
+@never_cache
+@require_POST
+def staff_login_totp_cancel_view(request):
+    """Clear anonymous pending staff 2FA state and return to /staff/login/."""
+    if request.user.is_authenticated and request.user.role == User.Role.CITIZEN:
+        return render_access_denied(
+            request,
+            "Access denied: Staff two-factor verification is restricted to official staff accounts.",
+            title="Staff Portal Restricted",
+        )
+    _clear_pending_staff_otp_session(request)
+    return redirect("staff_login")
+
+
 @require_POST
 def staff_logout_view(request):
     """Secure POST logout for administrative staff."""
+    _clear_pending_staff_otp_session(request)
     logout(request)
     return redirect("staff_login")
 
@@ -3548,6 +4309,8 @@ def dc_dashboard(request):
         .all()
         .order_by("-created_at")
     )
+    if request.user.role == User.Role.SUPER_ADMIN:
+        complaints_qs = complaints_qs.filter(initial_intake_complaint_q())
 
     stage_titles = {
         "all": "All Complaints",
@@ -3625,7 +4388,7 @@ def dc_complaint_statistics_api(request):
 
 @role_required(User.Role.DC, User.Role.SUPER_ADMIN)
 def dc_complaint_detail(request, complaint_id):
-    """Dedicated complaint detail view for Deputy Commissioner."""
+    """Dedicated complaint detail view for Deputy Commissioner (or Super Admin initial intake triage only)."""
     complaint_obj = get_object_or_404(
         Complaint.objects.select_related(
             "citizen",
@@ -3641,11 +4404,22 @@ def dc_complaint_detail(request, complaint_id):
         ),
         id=complaint_id,
     )
+    is_super_admin_intake = request.user.role == User.Role.SUPER_ADMIN
+    if is_super_admin_intake and not is_complaint_in_initial_intake(complaint_obj):
+        raise PermissionDenied("Super Admin complaint access is restricted to unassigned initial intake cases.")
 
-    reports = complaint_obj.investigation_reports.select_related(
-        "submitted_by", "reviewed_by", "ac_reviewed_by", "dc_reviewed_by"
-    ).order_by("-version")
-    progress_updates = complaint_obj.progress_updates.select_related("author").order_by("-created_at")
+    reports = (
+        complaint_obj.investigation_reports.none()
+        if is_super_admin_intake
+        else complaint_obj.investigation_reports.select_related(
+            "submitted_by", "reviewed_by", "ac_reviewed_by", "dc_reviewed_by"
+        ).order_by("-version")
+    )
+    progress_updates = (
+        complaint_obj.progress_updates.none()
+        if is_super_admin_intake
+        else complaint_obj.progress_updates.select_related("author").order_by("-created_at")
+    )
     raw_audit_logs = complaint_obj.audit_logs.select_related(
         "performed_by", "assigned_ac", "assigned_tehsil", "assigned_department", "assigned_officer"
     ).order_by("-timestamp")
@@ -3673,8 +4447,10 @@ def dc_complaint_detail(request, complaint_id):
     is_unassigned = complaint_obj.dc_workflow_group == "unassigned"
 
     can_assign = not is_terminal and is_unassigned
-    can_reassign = not is_terminal and not is_unassigned
-    if complaint_obj.assignment_route == Complaint.AssignmentRoute.DIRECT:
+    can_reassign = (not is_super_admin_intake) and (not is_terminal) and (not is_unassigned)
+    if is_super_admin_intake:
+        can_review = False
+    elif complaint_obj.assignment_route == Complaint.AssignmentRoute.DIRECT:
         can_review = (
             not is_terminal
             and (
@@ -3699,7 +4475,7 @@ def dc_complaint_detail(request, complaint_id):
                 or (complaint_obj.status == Complaint.Status.RESOLVED and not complaint_obj.dc_approved)
             )
         )
-    can_reject = not is_terminal
+    can_reject = (not is_super_admin_intake) and (not is_terminal)
 
     initial_ac = complaint_obj.ac.name if complaint_obj.ac else ""
     initial_tehsildar = complaint_obj.assigned_tehsildar_id or ""
@@ -3746,6 +4522,9 @@ def dc_complaint_detail(request, complaint_id):
 def dc_assign_ac(request, complaint_id):
     """Assign or reassign complaint via AC office or directly to Tehsildar with validation and audit trail."""
     complaint_obj = get_object_or_404(Complaint, id=complaint_id)
+    is_super_admin_intake = request.user.role == User.Role.SUPER_ADMIN
+    if is_super_admin_intake and not is_complaint_in_initial_intake(complaint_obj):
+        raise PermissionDenied("Super Admin complaint routing is restricted strictly to unassigned initial intake cases.")
     if complaint_obj.is_officially_resolved or complaint_obj.status in (Complaint.Status.RESOLVED, Complaint.Status.REJECTED):
         messages.error(request, "Cannot assign: this complaint has already reached a terminal outcome.")
         return redirect("dc_complaint_detail", complaint_id=complaint_id)
@@ -3849,6 +4628,8 @@ def dc_assign_ac(request, complaint_id):
 
         with transaction.atomic():
             locked = Complaint.objects.select_for_update().get(id=complaint_id)
+            if is_super_admin_intake and not is_complaint_in_initial_intake(locked):
+                raise PermissionDenied("Super Admin complaint routing is restricted strictly to unassigned initial intake cases.")
             prev_status = locked.status
             prev_tehsildar = locked.assigned_tehsildar
             prev_ac = locked.assigned_ac
@@ -3931,6 +4712,8 @@ def dc_assign_ac(request, complaint_id):
                 )
 
                 messages.success(request, f"Complaint {locked.reference_no} successfully assigned directly to Tehsildar {tehsildar.full_name}.")
+        if is_super_admin_intake:
+            return redirect("dc_dashboard")
         return redirect("dc_complaint_detail", complaint_id=complaint_id)
 
     # Route: AC
@@ -4025,6 +4808,8 @@ def dc_assign_ac(request, complaint_id):
             .first()
         )
         locked = Complaint.objects.select_for_update().get(id=complaint_id)
+        if is_super_admin_intake and not is_complaint_in_initial_intake(locked):
+            raise PermissionDenied("Super Admin complaint routing is restricted strictly to unassigned initial intake cases.")
         prev_status = locked.status
         old_ac_name = locked.ac.name if locked.ac else "Unassigned"
         prev_tehsildar = locked.assigned_tehsildar
@@ -4103,10 +4888,12 @@ def dc_assign_ac(request, complaint_id):
 
             messages.success(request, f"Complaint {locked.reference_no} successfully assigned to AC {ac_name}.")
 
+    if is_super_admin_intake:
+        return redirect("dc_dashboard")
     return redirect("dc_complaint_detail", complaint_id=complaint_id)
 
 
-@role_required(User.Role.DC, User.Role.SUPER_ADMIN)
+@role_required(User.Role.DC)
 @require_POST
 def dc_review_report(request, complaint_id):
     """DC reviews the Tehsildar's report together with AC remarks:
@@ -4322,7 +5109,7 @@ def dc_review_report(request, complaint_id):
     return redirect("dc_complaint_detail", complaint_id=complaint_id)
 
 
-@role_required(User.Role.DC, User.Role.SUPER_ADMIN)
+@role_required(User.Role.DC)
 @require_POST
 def dc_reject_complaint(request, complaint_id):
     """DC-only closure/rejection of an active complaint with mandatory citizen explanation and confirmation."""
@@ -4401,7 +5188,7 @@ def dc_reject_complaint(request, complaint_id):
     return redirect("dc_complaint_detail", complaint_id=complaint_id)
 
 
-@role_required(User.Role.DC, User.Role.SUPER_ADMIN)
+@role_required(User.Role.DC)
 @require_POST
 def dc_route_complaint(request, complaint_id):
     """Assign or reassign complaint routing, department, and status."""
@@ -4778,6 +5565,8 @@ def dc_affected_complaints_api(request):
     entity_id = request.GET.get("id", "")
 
     qs = Complaint.objects.select_related("citizen", "ac", "tehsil_ref", "category_ref").all()
+    if request.user.role == User.Role.SUPER_ADMIN:
+        qs = qs.filter(initial_intake_complaint_q())
     if entity_type == "ac":
         qs = qs.filter(ac_id=entity_id)
     elif entity_type == "tehsil":
@@ -4809,26 +5598,26 @@ def dc_affected_complaints_api(request):
 
 
 
-@role_required(User.Role.AC, User.Role.SUPER_ADMIN)
+@role_required(User.Role.AC)
 def ac_dashboard(request):
     """AC inbox — shows complaints routed to this AC's office with real DB counts.
 
     Scoping rule:
-      An AC user sees only complaints where complaint.ac.name == user.tehsil
-      or complaint.assigned_ac == user.
-      Super Admin sees all complaints in this view.
+      An AC user sees only complaints within their active canonical AssistantCommissioner
+      jurisdiction routed through the AC workflow.
     """
     ac_user = request.user
 
-    if ac_user.role == User.Role.SUPER_ADMIN:
-        base_qs = Complaint.objects.all()
+    ac_office = resolve_ac_office(ac_user)
+    if ac_office is None:
+        base_qs = Complaint.objects.none()
     else:
-        clean_tehsil = (ac_user.tehsil or "").replace("AC ", "").strip()
         base_qs = Complaint.objects.filter(
-            Q(ac__name=ac_user.tehsil)
-            | Q(ac__name=clean_tehsil)
-            | Q(ac__name=f"AC {clean_tehsil}")
-            | Q(assigned_ac=ac_user)
+            ac=ac_office,
+            ac__is_active=True,
+        ).filter(
+            Q(tehsil_ref__isnull=True)
+            | Q(tehsil_ref__ac=ac_office, tehsil_ref__is_active=True)
         )
 
     # Exclude PENDING — those have not yet been routed by DC, so not actionable
@@ -4907,7 +5696,7 @@ def ac_dashboard(request):
     )
 
 
-@role_required(User.Role.AC, User.Role.SUPER_ADMIN)
+@role_required(User.Role.AC)
 def ac_complaint_detail(request, complaint_id):
     """AC complaint detail — shows full complaint info, submitted reports, and assignment form."""
     complaint_obj = get_object_or_404(
@@ -4927,24 +5716,12 @@ def ac_complaint_detail(request, complaint_id):
     )
 
     # Jurisdiction scope enforcement
-    if request.user.role == User.Role.AC:
+    if request.user.role == User.Role.AC and not ac_covers_complaint(request.user, complaint_obj):
         if complaint_obj.assignment_route == Complaint.AssignmentRoute.DIRECT:
             raise PermissionDenied("This complaint is under Direct DC assignment and not in AC jurisdiction.")
         if not complaint_obj.has_dc_assignment or complaint_obj.assignment_route != Complaint.AssignmentRoute.AC:
             raise PermissionDenied("This complaint has not been assigned to your AC office by the DC yet.")
-        clean_tehsil = (request.user.tehsil or "").replace("AC ", "").strip()
-        is_assigned_office = (
-            complaint_obj.assigned_ac_id == request.user.id
-            or (complaint_obj.ac and (
-                complaint_obj.ac.name == request.user.tehsil
-                or complaint_obj.ac.name == clean_tehsil
-                or complaint_obj.ac.name == f"AC {clean_tehsil}"
-            ))
-        )
-        if not is_assigned_office:
-            raise PermissionDenied(
-                "This complaint has not been routed to your AC office."
-            )
+        raise PermissionDenied("This complaint is outside your active AC office jurisdiction.")
 
     # Block access to unrouted (PENDING) complaints
     if complaint_obj.status == Complaint.Status.PENDING:
@@ -5017,31 +5794,25 @@ def ac_complaint_detail(request, complaint_id):
     )
 
 
-@role_required(User.Role.AC, User.Role.SUPER_ADMIN)
+@role_required(User.Role.AC)
 @require_POST
 def ac_assign_tehsildar(request, complaint_id):
     """Atomically assign a complaint to an eligible Tehsildar with jurisdiction enforcement."""
     complaint_obj = get_object_or_404(Complaint, id=complaint_id)
 
     # --- Guard 1: Jurisdiction ---
-    if complaint_obj.assignment_route == Complaint.AssignmentRoute.DIRECT:
-        raise PermissionDenied("Cannot assign: This complaint is assigned directly by the Deputy Commissioner.")
-    if not complaint_obj.has_dc_assignment or complaint_obj.assignment_route != Complaint.AssignmentRoute.AC:
-        raise PermissionDenied("Cannot assign: This complaint has not been assigned to an AC office by the Deputy Commissioner.")
     if request.user.role == User.Role.AC:
-        clean_tehsil = (request.user.tehsil or "").replace("AC ", "").strip()
-        is_assigned_office = (
-            complaint_obj.assigned_ac_id == request.user.id
-            or (complaint_obj.ac and (
-                complaint_obj.ac.name == request.user.tehsil
-                or complaint_obj.ac.name == clean_tehsil
-                or complaint_obj.ac.name == f"AC {clean_tehsil}"
-            ))
-        )
-        if not is_assigned_office:
-            raise PermissionDenied(
-                "This complaint has not been routed to your AC office."
-            )
+        if not ac_covers_complaint(request.user, complaint_obj):
+            if complaint_obj.assignment_route == Complaint.AssignmentRoute.DIRECT:
+                raise PermissionDenied("Cannot assign: This complaint is assigned directly by the Deputy Commissioner.")
+            if not complaint_obj.has_dc_assignment or complaint_obj.assignment_route != Complaint.AssignmentRoute.AC:
+                raise PermissionDenied("Cannot assign: This complaint has not been assigned to an AC office by the Deputy Commissioner.")
+            raise PermissionDenied("This complaint is outside your active AC office jurisdiction.")
+    else:
+        if complaint_obj.assignment_route == Complaint.AssignmentRoute.DIRECT:
+            raise PermissionDenied("Cannot assign: This complaint is assigned directly by the Deputy Commissioner.")
+        if not complaint_obj.has_dc_assignment or complaint_obj.assignment_route != Complaint.AssignmentRoute.AC:
+            raise PermissionDenied("Cannot assign: This complaint has not been assigned to an AC office by the Deputy Commissioner.")
 
     # --- Guard 2: Workflow state ---
     if complaint_obj.status == Complaint.Status.PENDING:
@@ -5094,25 +5865,13 @@ def ac_assign_tehsildar(request, complaint_id):
             )
             return redirect("ac_complaint_detail", complaint_id=complaint_id)
 
-        if request.user.role == User.Role.AC and request.user.tehsil:
-            clean_tehsil = request.user.tehsil.replace("AC ", "").strip()
-            eligible_tehsil_names = list(
-                Tehsil.objects.filter(
-                    Q(ac__name=request.user.tehsil) | Q(ac__name=clean_tehsil) | Q(ac__name=f"AC {clean_tehsil}"),
-                    is_active=True,
-                ).values_list("name", flat=True)
-            )
-            AC_TEHSIL_MAPPING = {
-                "Mirpur": ["Mirpur", "Khari"],
-                "Islamgarh": ["Islamgarh", "Chakswari"],
-                "Dadyal": ["Dadyal"],
-            }
-            if clean_tehsil in AC_TEHSIL_MAPPING:
-                eligible_tehsil_names = list(set(eligible_tehsil_names + AC_TEHSIL_MAPPING[clean_tehsil]))
-
-            if tehsildar.tehsil not in eligible_tehsil_names:
+        if request.user.role == User.Role.AC:
+            if not ac_covers_complaint(request.user, locked):
+                raise PermissionDenied("This complaint is outside your active AC office jurisdiction.")
+            eligible_tehsil_names = resolve_ac_eligible_tehsil_names(request.user)
+            if not eligible_tehsil_names or tehsildar.tehsil not in eligible_tehsil_names:
                 raise PermissionDenied(
-                    "Unauthorized: The selected officer is not in a tehsil under your AC office. Cross-region assignments are strictly prohibited."
+                    "Unauthorized: The selected officer is not in an active tehsil under your AC office. Cross-region assignments are strictly prohibited."
                 )
 
         is_dc_return_dispatch = (
@@ -5331,7 +6090,7 @@ def ac_assign_tehsildar(request, complaint_id):
     return redirect("ac_complaint_detail", complaint_id=complaint_id)
 
 
-@role_required(User.Role.AC, User.Role.SUPER_ADMIN)
+@role_required(User.Role.AC)
 @require_POST
 def ac_review_report(request, complaint_id):
     """AC reviews the Tehsildar's investigation report:
@@ -5341,22 +6100,18 @@ def ac_review_report(request, complaint_id):
     complaint_obj = get_object_or_404(Complaint, id=complaint_id)
 
     # Jurisdiction check
-    if complaint_obj.assignment_route == Complaint.AssignmentRoute.DIRECT:
-        raise PermissionDenied("Cannot review: This complaint is under Direct DC assignment.")
-    if not complaint_obj.has_dc_assignment or complaint_obj.assignment_route != Complaint.AssignmentRoute.AC:
-        raise PermissionDenied("Cannot review: This complaint is not routed through an AC office.")
     if request.user.role == User.Role.AC:
-        clean_tehsil = (request.user.tehsil or "").replace("AC ", "").strip()
-        is_assigned_office = (
-            complaint_obj.assigned_ac_id == request.user.id
-            or (complaint_obj.ac and (
-                complaint_obj.ac.name == request.user.tehsil
-                or complaint_obj.ac.name == clean_tehsil
-                or complaint_obj.ac.name == f"AC {clean_tehsil}"
-            ))
-        )
-        if not is_assigned_office:
-            raise PermissionDenied("This complaint has not been routed to your AC office.")
+        if not ac_covers_complaint(request.user, complaint_obj):
+            if complaint_obj.assignment_route == Complaint.AssignmentRoute.DIRECT:
+                raise PermissionDenied("Cannot review: This complaint is under Direct DC assignment.")
+            if not complaint_obj.has_dc_assignment or complaint_obj.assignment_route != Complaint.AssignmentRoute.AC:
+                raise PermissionDenied("Cannot review: This complaint is not routed through an AC office.")
+            raise PermissionDenied("This complaint is outside your active AC office jurisdiction.")
+    else:
+        if complaint_obj.assignment_route == Complaint.AssignmentRoute.DIRECT:
+            raise PermissionDenied("Cannot review: This complaint is under Direct DC assignment.")
+        if not complaint_obj.has_dc_assignment or complaint_obj.assignment_route != Complaint.AssignmentRoute.AC:
+            raise PermissionDenied("Cannot review: This complaint is not routed through an AC office.")
 
     if complaint_obj.is_officially_resolved or complaint_obj.status == Complaint.Status.RESOLVED:
         messages.error(request, "This complaint has already been officially resolved.")
@@ -5466,7 +6221,7 @@ def ac_review_report(request, complaint_id):
 # Tehsildar Investigation Workflow
 # ---------------------------------------------------------------------------
 
-@role_required(User.Role.TEHSILDAR, User.Role.SUPER_ADMIN)
+@role_required(User.Role.TEHSILDAR)
 def tehsildar_dashboard(request):
     """Tehsildar complaint inbox with route tabs (All / From AC / Direct from DC),
     correct mutually-exclusive stage cards, search, status filter, and pagination.
@@ -5474,14 +6229,14 @@ def tehsildar_dashboard(request):
     user = request.user
 
     # ── Base queryset scoped to this officer ──────────────────────────────────
-    if user.role == User.Role.SUPER_ADMIN:
-        base_qs = Complaint.objects.filter(assigned_tehsildar__isnull=False)
+    user_tehsil = _resolve_recognized_user_tehsil(user)
+    if not user_tehsil:
+        base_qs = Complaint.objects.none()
     else:
-        base_qs = Complaint.objects.filter(assigned_tehsildar=user)
-        if user.tehsil:
-            base_qs = base_qs.filter(
-                Q(tehsil_ref__name=user.tehsil) | Q(tehsil=user.tehsil)
-            )
+        base_qs = Complaint.objects.filter(assigned_tehsildar=user).filter(
+            Q(tehsil_ref__name=user_tehsil)
+            | Q(tehsil_ref__isnull=True, tehsil=user_tehsil)
+        )
 
     # ── Route tab ─────────────────────────────────────────────────────────────
     active_tab = request.GET.get("tab", "all").strip().lower()
@@ -5662,7 +6417,7 @@ def tehsildar_dashboard(request):
     )
 
 
-@role_required(User.Role.TEHSILDAR, User.Role.SUPER_ADMIN)
+@role_required(User.Role.TEHSILDAR)
 def tehsildar_complaint_detail(request, complaint_id):
     """Investigation detail page for assigned Tehsildar."""
     complaint_obj = get_object_or_404(
@@ -5681,13 +6436,8 @@ def tehsildar_complaint_detail(request, complaint_id):
     )
 
     user = request.user
-    if user.role != User.Role.SUPER_ADMIN:
-        if complaint_obj.assigned_tehsildar_id != user.id:
-            raise PermissionDenied("This complaint is not currently assigned to you.")
-        if user.tehsil:
-            complaint_tehsil = complaint_obj.tehsil_ref.name if complaint_obj.tehsil_ref else complaint_obj.tehsil
-            if complaint_tehsil != user.tehsil:
-                raise PermissionDenied("This complaint is outside your configured tehsil jurisdiction.")
+    if not _tehsildar_currently_assigned(user, complaint_obj):
+        raise PermissionDenied("This complaint is not currently assigned to your authorized tehsil jurisdiction.")
 
     reports = complaint_obj.investigation_reports.select_related(
         "submitted_by", "reviewed_by", "ac_reviewed_by", "dc_reviewed_by"
@@ -5795,32 +6545,21 @@ def tehsildar_complaint_detail(request, complaint_id):
     )
 
 
-@role_required(User.Role.TEHSILDAR, User.Role.SUPER_ADMIN)
+@role_required(User.Role.TEHSILDAR)
 @require_POST
 def tehsildar_mark_in_progress(request, complaint_id):
     """Mark assigned complaint as In Progress."""
     complaint_obj = get_object_or_404(Complaint, id=complaint_id)
     user = request.user
-    if user.role != User.Role.SUPER_ADMIN:
-        if complaint_obj.assigned_tehsildar_id != user.id:
-            raise PermissionDenied("This complaint is not assigned to you.")
-        if user.tehsil:
-            complaint_tehsil = complaint_obj.tehsil_ref.name if complaint_obj.tehsil_ref else complaint_obj.tehsil
-            if complaint_tehsil != user.tehsil:
-                raise PermissionDenied("This complaint is outside your configured tehsil jurisdiction.")
+    if not _tehsildar_currently_assigned(user, complaint_obj):
+        raise PermissionDenied("This complaint is not currently assigned to your authorized tehsil jurisdiction.")
 
     with transaction.atomic():
         locked = Complaint.objects.select_for_update().get(id=complaint_id)
 
-        if user.role != User.Role.SUPER_ADMIN and locked.assigned_tehsildar_id != user.id:
-            messages.error(request, "Action rejected: complaint assignment changed before your request was processed.")
+        if not _tehsildar_currently_assigned(user, locked):
+            messages.error(request, "Action rejected: complaint assignment or tehsil jurisdiction is no longer valid for your account.")
             return redirect("tehsildar_dashboard")
-
-        if user.role != User.Role.SUPER_ADMIN and user.tehsil:
-            complaint_tehsil = locked.tehsil_ref.name if locked.tehsil_ref else locked.tehsil
-            if complaint_tehsil != user.tehsil:
-                messages.error(request, "Action rejected: complaint is outside your configured tehsil jurisdiction.")
-                return redirect("tehsildar_dashboard")
 
         if locked.status in (Complaint.Status.PENDING_AC_REVIEW, Complaint.Status.AWAITING_AC_REVIEW, Complaint.Status.PENDING_DC_REVIEW):
             messages.error(request, "An investigation report has already been submitted and is currently awaiting review.")
@@ -5861,19 +6600,14 @@ def tehsildar_mark_in_progress(request, complaint_id):
     return redirect("tehsildar_complaint_detail", complaint_id=complaint_id)
 
 
-@role_required(User.Role.TEHSILDAR, User.Role.SUPER_ADMIN)
+@role_required(User.Role.TEHSILDAR)
 @require_POST
 def tehsildar_add_progress_update(request, complaint_id):
     """Record dated progress update notes for an ongoing investigation."""
     complaint_obj = get_object_or_404(Complaint, id=complaint_id)
     user = request.user
-    if user.role != User.Role.SUPER_ADMIN:
-        if complaint_obj.assigned_tehsildar_id != user.id:
-            raise PermissionDenied("This complaint is not assigned to you.")
-        if user.tehsil:
-            complaint_tehsil = complaint_obj.tehsil_ref.name if complaint_obj.tehsil_ref else complaint_obj.tehsil
-            if complaint_tehsil != user.tehsil:
-                raise PermissionDenied("This complaint is outside your configured tehsil jurisdiction.")
+    if not _tehsildar_currently_assigned(user, complaint_obj):
+        raise PermissionDenied("This complaint is not currently assigned to your authorized tehsil jurisdiction.")
 
     form = TehsildarProgressUpdateForm(request.POST)
     if not form.is_valid():
@@ -5885,15 +6619,9 @@ def tehsildar_add_progress_update(request, complaint_id):
     with transaction.atomic():
         locked = Complaint.objects.select_for_update().get(id=complaint_id)
 
-        if user.role != User.Role.SUPER_ADMIN and locked.assigned_tehsildar_id != user.id:
-            messages.error(request, "Progress update rejected: complaint assignment changed before your update was processed.")
+        if not _tehsildar_currently_assigned(user, locked):
+            messages.error(request, "Progress update rejected: complaint assignment or tehsil jurisdiction is no longer valid for your account.")
             return redirect("tehsildar_dashboard")
-
-        if user.role != User.Role.SUPER_ADMIN and user.tehsil:
-            complaint_tehsil = locked.tehsil_ref.name if locked.tehsil_ref else locked.tehsil
-            if complaint_tehsil != user.tehsil:
-                messages.error(request, "Progress update rejected: complaint is outside your configured tehsil jurisdiction.")
-                return redirect("tehsildar_dashboard")
 
         if locked.status in (Complaint.Status.PENDING_AC_REVIEW, Complaint.Status.AWAITING_AC_REVIEW, Complaint.Status.PENDING_DC_REVIEW):
             messages.error(request, "Progress update rejected: an investigation report has already been submitted and is currently awaiting review.")
@@ -5935,7 +6663,7 @@ def tehsildar_add_progress_update(request, complaint_id):
     return redirect("tehsildar_complaint_detail", complaint_id=complaint_id)
 
 
-@role_required(User.Role.TEHSILDAR, User.Role.SUPER_ADMIN)
+@role_required(User.Role.TEHSILDAR)
 @require_POST
 def tehsildar_submit_report(request, complaint_id):
     """Atomically submit or resubmit an investigation report for a complaint."""
@@ -5943,13 +6671,8 @@ def tehsildar_submit_report(request, complaint_id):
     user = request.user
 
     # Pre-check authorization
-    if user.role != User.Role.SUPER_ADMIN:
-        if complaint_obj.assigned_tehsildar_id != user.id:
-            raise PermissionDenied("This complaint is not assigned to you.")
-        if user.tehsil:
-            complaint_tehsil = complaint_obj.tehsil_ref.name if complaint_obj.tehsil_ref else complaint_obj.tehsil
-            if complaint_tehsil != user.tehsil:
-                raise PermissionDenied("This complaint is outside your configured tehsil jurisdiction.")
+    if not _tehsildar_currently_assigned(user, complaint_obj):
+        raise PermissionDenied("This complaint is not currently assigned to your authorized tehsil jurisdiction.")
 
     form = InvestigationReportForm(request.POST, request.FILES)
     if not form.is_valid():
@@ -5964,17 +6687,10 @@ def tehsildar_submit_report(request, complaint_id):
     with transaction.atomic():
         locked = Complaint.objects.select_for_update().get(id=complaint_id)
 
-        # 1. Recheck assignment inside row lock
-        if user.role != User.Role.SUPER_ADMIN and locked.assigned_tehsildar_id != user.id:
-            messages.error(request, "Submission rejected: complaint assignment changed before your submission was processed.")
+        # 1. Recheck assignment and tehsil jurisdiction inside row lock
+        if not _tehsildar_currently_assigned(user, locked):
+            messages.error(request, "Submission rejected: complaint assignment or tehsil jurisdiction is no longer valid for your account.")
             return redirect("tehsildar_dashboard")
-
-        # 2. Recheck jurisdiction inside row lock
-        if user.role != User.Role.SUPER_ADMIN and user.tehsil:
-            complaint_tehsil = locked.tehsil_ref.name if locked.tehsil_ref else locked.tehsil
-            if complaint_tehsil != user.tehsil:
-                messages.error(request, "Submission rejected: complaint is outside your configured tehsil jurisdiction.")
-                return redirect("tehsildar_dashboard")
 
         # 3. Recheck workflow stage
         if locked.status in (Complaint.Status.PENDING_AC_REVIEW, Complaint.Status.AWAITING_AC_REVIEW, Complaint.Status.PENDING_DC_REVIEW):
@@ -6131,42 +6847,53 @@ def _account_may_access_private_files(user) -> bool:
 
 
 def _ac_user_covers_complaint(user, complaint_obj) -> bool:
-    """Current AC jurisdiction rule (mirrors ac_complaint_detail): Through-AC route only,
-    DC-assigned, not PENDING, and routed to this AC officer/office."""
-    if complaint_obj.assignment_route != Complaint.AssignmentRoute.AC:
-        return False
-    if not complaint_obj.has_dc_assignment or complaint_obj.status == Complaint.Status.PENDING:
-        return False
-    clean_tehsil = (user.tehsil or "").replace("AC ", "").strip()
-    return bool(
-        complaint_obj.assigned_ac_id == user.id
-        or (
-            complaint_obj.ac
-            and complaint_obj.ac.name in (user.tehsil, clean_tehsil, f"AC {clean_tehsil}")
-        )
-    )
+    """Delegate AC supervisory file/complaint access to canonical DB-backed jurisdiction check."""
+    return ac_covers_complaint(user, complaint_obj)
+
+
+def _resolve_recognized_user_tehsil(user) -> str:
+    """Return user's configured Tehsil name if non-empty and backed by a recognized Tehsil record."""
+    raw_tehsil = (getattr(user, "tehsil", "") or "").strip()
+    if not raw_tehsil:
+        return ""
+    if not Tehsil.objects.filter(name=raw_tehsil).exists():
+        return ""
+    return raw_tehsil
+
+
+def _complaint_effective_tehsil(complaint_obj) -> str:
+    """Return the complaint's authoritative Tehsil name (preferring tehsil_ref over legacy tehsil text)."""
+    if getattr(complaint_obj, "tehsil_ref_id", None) and complaint_obj.tehsil_ref:
+        return (complaint_obj.tehsil_ref.name or "").strip()
+    return (getattr(complaint_obj, "tehsil", "") or "").strip()
 
 
 def _tehsildar_currently_assigned(user, complaint_obj) -> bool:
-    """Current Tehsildar rule (mirrors tehsildar_complaint_detail): the complaint must be
-    assigned to this Tehsildar right now AND sit inside the Tehsildar's configured tehsil.
+    """Authorize a Tehsildar only when authenticated, active, non-archived, holding TEHSILDAR role,
+    currently assigned to the complaint, and matched against a non-empty recognized Tehsil.
     A former assignment or authorship of an earlier report never grants access."""
+    if not _account_may_access_private_files(user):
+        return False
+    if getattr(user, "role", None) != User.Role.TEHSILDAR:
+        return False
     if complaint_obj.assigned_tehsildar_id != user.id:
         return False
-    if user.tehsil:
-        complaint_tehsil = complaint_obj.tehsil_ref.name if complaint_obj.tehsil_ref else complaint_obj.tehsil
-        if complaint_tehsil != user.tehsil:
-            return False
-    return True
+    user_tehsil = _resolve_recognized_user_tehsil(user)
+    if not user_tehsil:
+        return False
+    complaint_tehsil = _complaint_effective_tehsil(complaint_obj)
+    return bool(complaint_tehsil and complaint_tehsil == user_tehsil)
 
 
 def can_download_complaint_attachment(user, complaint_obj) -> bool:
-    """Citizen supporting attachment: owner citizen, DC/Super Admin, current AC (Through-AC
-    route), or the currently assigned in-jurisdiction Tehsildar (either route)."""
+    """Citizen supporting attachment: owner citizen, DC, Super Admin (only in unassigned initial
+    intake), current AC (Through-AC route), or currently assigned in-jurisdiction Tehsildar."""
     if not _account_may_access_private_files(user):
         return False
-    if user.role in (User.Role.SUPER_ADMIN, User.Role.DC):
+    if user.role == User.Role.DC:
         return True
+    if user.role == User.Role.SUPER_ADMIN:
+        return is_complaint_in_initial_intake(complaint_obj)
     if user.role == User.Role.CITIZEN:
         return complaint_obj.citizen_id == user.id
     if user.role == User.Role.AC:
@@ -6177,11 +6904,12 @@ def can_download_complaint_attachment(user, complaint_obj) -> bool:
 
 
 def can_download_investigation_evidence(user, report) -> bool:
-    """Raw investigation evidence: authorized staff only. Citizens are never permitted."""
+    """Raw investigation evidence: DC, authorized AC, or currently assigned Tehsildar only.
+    Citizens and Super Admin are never permitted."""
     if not _account_may_access_private_files(user):
         return False
     complaint_obj = report.complaint
-    if user.role in (User.Role.SUPER_ADMIN, User.Role.DC):
+    if user.role == User.Role.DC:
         return True
     if user.role == User.Role.AC:
         return _ac_user_covers_complaint(user, complaint_obj)
@@ -6702,6 +7430,8 @@ def _attach_officer_display_metadata(officers_list):
         LogEntry.objects.filter(user_id__in=officer_ids).values_list("user_id", flat=True)
     )
 
+    mfa_meta_map = build_staff_two_factor_metadata_map(officer_ids)
+
     for off in officers_list:
         raw_j = (off.tehsil or "").strip()
         j_key = raw_j.lower()
@@ -6738,6 +7468,14 @@ def _attach_officer_display_metadata(officers_list):
         off.open_assignment_refs = all_refs[:5]
         off.open_assignment_refs_csv = ", ".join(all_refs[:5])
         off.has_operational_history = off.id in history_ids
+
+        mfa_meta = mfa_meta_map.get(off.id, {})
+        off.mfa_is_enrolled = mfa_meta.get("is_enrolled", False)
+        off.mfa_is_authorized = mfa_meta.get("is_authorized", False)
+        off.mfa_needs_enrollment = mfa_meta.get("needs_enrollment", True)
+        off.mfa_reset_required = mfa_meta.get("reset_required", False)
+        off.mfa_status_code = mfa_meta.get("status_code", "not_authorized")
+        off.mfa_status_label = mfa_meta.get("status_label", "Needs Enrollment")
 
     return officers_list
 
@@ -7304,16 +8042,25 @@ def officer_delete_view(request, user_id):
     return redirect("officers_management")
 
 
-def invalidate_user_sessions(user_id):
-    """Terminate all active Django sessions for a specific user ID to force immediate re-authentication."""
+def invalidate_user_sessions(user_id, exclude_session_key=None):
+    """Terminate all active and pending 2FA sessions for a specific user ID."""
     try:
         active_sessions = Session.objects.filter(expire_date__gte=timezone.now())
         session_keys_to_delete = []
-        uid_str = str(user_id)
+        uid_int = int(user_id)
+        uid_str = str(uid_int)
         for s in active_sessions:
+            if exclude_session_key and s.session_key == exclude_session_key:
+                continue
             try:
                 data = s.get_decoded()
-                if str(data.get("_auth_user_id")) == uid_str:
+                pending_cit = data.get(CITIZEN_OTP_PENDING_SESSION_KEY)
+                pending_staff = data.get(STAFF_OTP_PENDING_SESSION_KEY)
+                if (
+                    str(data.get("_auth_user_id")) == uid_str
+                    or (isinstance(pending_cit, dict) and pending_cit.get("user_id") == uid_int)
+                    or (isinstance(pending_staff, dict) and pending_staff.get("user_id") == uid_int)
+                ):
                     session_keys_to_delete.append(s.session_key)
             except Exception:
                 continue
@@ -7359,7 +8106,13 @@ def officer_reset_password_view(request, user_id):
 
         invalidate_user_sessions(locked_officer.id)
         if locked_officer.id == request.user.id:
-            login(request, locked_officer, backend="django.contrib.auth.backends.ModelBackend")
+            configured_backends = list(getattr(settings, "AUTHENTICATION_BACKENDS", []) or [])
+            auth_backend = (
+                configured_backends[0]
+                if configured_backends
+                else "core.backends.VerifiedPortalModelBackend"
+            )
+            login(request, locked_officer, backend=auth_backend)
 
         AdminAuditLog.objects.create(
             subject=locked_officer,
@@ -7383,6 +8136,56 @@ def officer_reset_password_view(request, user_id):
             f"Password for {locked_officer.full_name} ({locked_officer.get_role_display()}) has been reset "
             "and existing sessions were invalidated.",
         )
+    return redirect("officers_management")
+
+
+@super_admin_required
+@require_POST
+def officer_authorize_2fa_view(request, user_id):
+    """Authorize staff two-factor enrollment for an officer without viewing or creating secrets."""
+    target = get_object_or_404(User, id=user_id)
+    if target.role == User.Role.CITIZEN:
+        return HttpResponseForbidden("Cannot authorize staff two-factor enrollment for citizen accounts.")
+    if target.id == request.user.id:
+        return HttpResponseForbidden(
+            "Super Administrators cannot authorize their own two-factor enrollment from the web dashboard."
+        )
+
+    ok, msg, _ = authorize_staff_enrollment(
+        target_user_id=target.id,
+        performed_by=request.user,
+    )
+    if ok:
+        messages.success(request, msg)
+    else:
+        messages.warning(request, msg)
+    return redirect("officers_management")
+
+
+@super_admin_required
+@require_POST
+def officer_reset_2fa_view(request, user_id):
+    """Reset an officer's authenticator after verification; blocks self and Super Admin web resets."""
+    target = get_object_or_404(User, id=user_id)
+    if target.role == User.Role.CITIZEN:
+        return HttpResponseForbidden("Cannot reset staff two-factor authenticators for citizen accounts.")
+    if target.id == request.user.id or target.role == User.Role.SUPER_ADMIN:
+        return HttpResponseForbidden(
+            "Super Administrator authenticators cannot be reset through the web dashboard. "
+            "Use the owner-controlled server CLI procedure."
+        )
+
+    reason = (request.POST.get("reason") or "").strip()[:240]
+    ok, msg, _, _ = reset_staff_two_factor(
+        target_user_id=target.id,
+        performed_by=request.user,
+        authorize_reenrollment=True,
+        reason=reason,
+    )
+    if ok:
+        messages.success(request, msg)
+    else:
+        messages.error(request, msg)
     return redirect("officers_management")
 
 
@@ -7816,16 +8619,8 @@ def admin_my_account(request):
             if pw_form.is_valid():
                 with transaction.atomic():
                     saved_user = pw_form.save()
-                    # Invalidate other active sessions
-                    try:
-                        current_session_key = request.session.session_key
-                        for session_obj in Session.objects.filter(expire_date__gte=timezone.now()):
-                            if session_obj.session_key != current_session_key:
-                                session_data = session_obj.get_decoded()
-                                if str(session_data.get("_auth_user_id")) == str(user.pk):
-                                    session_obj.delete()
-                    except Exception:
-                        pass
+                    # Invalidate other active and pending 2FA sessions
+                    invalidate_user_sessions(user.pk, exclude_session_key=request.session.session_key)
 
                     AdminAuditLog.objects.create(
                         subject=saved_user,

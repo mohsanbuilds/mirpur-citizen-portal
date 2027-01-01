@@ -79,7 +79,8 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    "core",
+    'django_otp',
+    'core',
 ]
 
 MIDDLEWARE = [
@@ -368,6 +369,27 @@ SESSION_COOKIE_AGE = 28800  # 8 hours standard lifetime
 OVERSEAS_NICOP_COOLDOWN_SECONDS = int(os.getenv("OVERSEAS_NICOP_COOLDOWN_SECONDS", "30"))
 OVERSEAS_NICOP_HOURLY_LIMIT_PER_USER = int(os.getenv("OVERSEAS_NICOP_HOURLY_LIMIT_PER_USER", "10"))
 OVERSEAS_NICOP_HOURLY_LIMIT_PER_IP = int(os.getenv("OVERSEAS_NICOP_HOURLY_LIMIT_PER_IP", "25"))
+
+# ---------------------------------------------------------------------------
+# Two-Factor Authentication (2FA) Foundation Settings
+# ---------------------------------------------------------------------------
+# Remains disabled until Stage 2/3 login & enrollment integration is completed.
+OTP_2FA_ENABLED = _env_bool("OTP_2FA_ENABLED", False)
+OTP_ENCRYPTION_KEY = os.getenv("OTP_ENCRYPTION_KEY", "").strip()
+OTP_EMAIL_HASH_KEY = os.getenv("OTP_EMAIL_HASH_KEY", "").strip()
+
+OTP_EMAIL_DIGITS = 6
+OTP_EMAIL_EXPIRY_SECONDS = int(os.getenv("OTP_EMAIL_EXPIRY_SECONDS", "300"))
+OTP_EMAIL_MAX_ATTEMPTS = int(os.getenv("OTP_EMAIL_MAX_ATTEMPTS", "5"))
+OTP_EMAIL_RESEND_COOLDOWN_SECONDS = int(os.getenv("OTP_EMAIL_RESEND_COOLDOWN_SECONDS", "60"))
+OTP_EMAIL_HOURLY_RESEND_LIMIT = int(os.getenv("OTP_EMAIL_HOURLY_RESEND_LIMIT", "3"))
+
+OTP_TOTP_ISSUER = os.getenv("OTP_TOTP_ISSUER", "Mirpur Citizen Portal").strip() or "Mirpur Citizen Portal"
+OTP_TOTP_DIGITS = 6
+OTP_TOTP_STEP = 30
+OTP_TOTP_TOLERANCE = 1
+OTP_TOTP_SYNC = _env_bool("OTP_TOTP_SYNC", True)
+OTP_TOTP_THROTTLE_FACTOR = int(os.getenv("OTP_TOTP_THROTTLE_FACTOR", "1"))
 
 
 

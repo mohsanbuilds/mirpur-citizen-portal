@@ -422,6 +422,50 @@
       font-size: 12px;
       white-space: nowrap;
     }
+    .badge-mfa-enrolled {
+      display: inline-block;
+      background: #dcfce7;
+      color: #166534;
+      border: 1px solid #bbf7d0;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      white-space: nowrap;
+    }
+    .badge-mfa-authorized {
+      display: inline-block;
+      background: #e0f2fe;
+      color: #075985;
+      border: 1px solid #bae6fd;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      white-space: nowrap;
+    }
+    .badge-mfa-reset {
+      display: inline-block;
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      white-space: nowrap;
+    }
+    .badge-mfa-pending {
+      display: inline-block;
+      background: #f1f5f9;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      white-space: nowrap;
+    }
     .archived-date-sub {
       font-size: 11px;
       color: var(--m);
@@ -1101,6 +1145,7 @@
                 <th>Email</th>
                 <th>Jurisdiction</th>
                 <th>Status</th>
+                <th>2FA</th>
                 <th style="text-align:right;">Actions</th>
               </tr>
             </thead>
@@ -1151,6 +1196,19 @@
                       <span class="badge-inactive">Inactive</span>
                     {% endif %}
                   </td>
+                  <td>
+                    {% if off.mfa_is_enrolled %}
+                      <span class="badge-mfa-enrolled">{{ off.mfa_status_label }}</span>
+                    {% elif off.mfa_reset_required and off.mfa_is_authorized %}
+                      <span class="badge-mfa-authorized">{{ off.mfa_status_label }}</span>
+                    {% elif off.mfa_reset_required %}
+                      <span class="badge-mfa-reset">{{ off.mfa_status_label }}</span>
+                    {% elif off.mfa_is_authorized %}
+                      <span class="badge-mfa-authorized">{{ off.mfa_status_label }}</span>
+                    {% else %}
+                      <span class="badge-mfa-pending">{{ off.mfa_status_label }}</span>
+                    {% endif %}
+                  </td>
                   <td class="actions-cell">
                     <button
                       type="button"
@@ -1186,8 +1244,42 @@
                       {% if off.id == request.user.id %}
                         <div class="action-menu-note">Current Admin (Protected)</div>
                       {% elif off.role == 'SUPER_ADMIN' and off.is_active and not off.is_archived and active_super_admins_count <= 1 %}
+                        {% if not off.mfa_is_enrolled and not off.mfa_is_authorized %}
+                          <form method="POST" action="{% url 'officer_authorize_2fa' off.id %}" style="margin:0;">
+                            {% csrf_token %}
+                            <button type="submit" class="action-menu-item is-activate" role="menuitem">
+                              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                              <span>Authorize 2FA Enrollment</span>
+                            </button>
+                          </form>
+                        {% endif %}
                         <div class="action-menu-note">Only Active Super Admin</div>
                       {% else %}
+                        {% if not off.mfa_is_enrolled and not off.mfa_is_authorized and off.is_active and not off.is_archived %}
+                          <form method="POST" action="{% url 'officer_authorize_2fa' off.id %}" style="margin:0;">
+                            {% csrf_token %}
+                            <button type="submit" class="action-menu-item is-activate" role="menuitem">
+                              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                              <span>Authorize 2FA Enrollment</span>
+                            </button>
+                          </form>
+                        {% endif %}
+                        {% if off.role != 'SUPER_ADMIN' %}
+                          {% if off.mfa_is_enrolled or off.mfa_is_authorized %}
+                            <button
+                              type="button"
+                              class="action-menu-item is-warn"
+                              role="menuitem"
+                              data-id="{{ off.id }}"
+                              data-name="{{ off.full_name|escape }}"
+                              data-role="{{ off.get_role_display|escape }}"
+                              onclick="closeAllActionMenus(); openReset2faModal(this.dataset.id, this.dataset.name, this.dataset.role)"
+                            >
+                              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                              <span>Reset 2FA Authenticator</span>
+                            </button>
+                          {% endif %}
+                        {% endif %}
                         {% if off.is_archived %}
                           <button
                             type="button"
@@ -1266,7 +1358,7 @@
                 </tr>
               {% empty %}
                 <tr>
-                  <td colspan="7">
+                  <td colspan="8">
                     <div class="empty-state">
                       <h4>No matching officers found</h4>
                       {% if has_active_filters %}
@@ -1466,6 +1558,52 @@
         <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
           <button type="button" class="btn btn-outline" onclick="closeCreateSuperAdminModal()" style="font-size:13px;padding:8px 16px;">Cancel</button>
           <button type="submit" class="btn" style="font-size:13px;padding:8px 18px;background:#0b3d1f;color:#fff;border-color:#0b3d1f;">Create Super Administrator</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reset 2FA Authenticator Modal -->
+  <div id="reset2faModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reset2faModalTitle" onclick="handleBackdropClick(event, 'reset2faModal')">
+    <div class="impact-modal">
+      <button type="button" class="modal-close" onclick="closeReset2faModal()" aria-label="Close 2FA reset dialog">&times;</button>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="width:38px;height:38px;border-radius:50%;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;display:flex;align-items:center;justify-content:center;flex-shrink:0;" aria-hidden="true">
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        </div>
+        <div>
+          <h3 id="reset2faModalTitle" style="margin:0;font-size:17px;color:#9a3412;">Reset 2FA Authenticator</h3>
+          <p style="margin:2px 0 0;font-size:12.5px;color:var(--m);">Revoke device, recovery codes &amp; active sessions</p>
+        </div>
+      </div>
+
+      <div class="modal-target-box">
+        <div>
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:var(--m);font-weight:700;">Target Officer</div>
+          <div id="reset2faModalOfficerName" style="font-weight:700;color:var(--t);font-size:14px;"></div>
+        </div>
+        <span id="reset2faModalOfficerRole" class="role-pill"></span>
+      </div>
+
+      <div class="modal-warning-box">
+        <strong>Verify identity first:</strong> Only reset an officer's authenticator after confirming their identity through an authorized verification channel. This immediately revokes their old TOTP device, invalidates all unused recovery codes, ends all active sessions, and requires fresh QR enrollment on next login.
+      </div>
+
+      <form id="reset2faForm" method="POST" action="" autocomplete="off">
+        {% csrf_token %}
+        <div class="field" style="margin-bottom:14px;">
+          <label for="reset2faReasonInput">Verification / Audit Note</label>
+          <input
+            type="text"
+            id="reset2faReasonInput"
+            name="reason"
+            maxlength="240"
+            placeholder="e.g. Verified officer identity via official callback"
+          >
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" onclick="closeReset2faModal()" style="font-size:13px;padding:8px 16px;">Cancel</button>
+          <button type="submit" class="btn btn-warn-solid" style="font-size:13px;padding:8px 18px;">Revoke &amp; Require Re-enrollment</button>
         </div>
       </form>
     </div>
@@ -2039,7 +2177,29 @@
         return true;
       };
 
-      // 8. Deactivate Officer Modal
+      // 8. Reset 2FA Authenticator Modal
+      var reset2faModal = document.getElementById("reset2faModal");
+      var reset2faForm = document.getElementById("reset2faForm");
+      var reset2faNameEl = document.getElementById("reset2faModalOfficerName");
+      var reset2faRoleEl = document.getElementById("reset2faModalOfficerRole");
+      var reset2faReasonInput = document.getElementById("reset2faReasonInput");
+
+      window.openReset2faModal = function(officerId, officerName, officerRole) {
+        if (!reset2faModal || !reset2faForm) return;
+        reset2faForm.action = "/portal-admin/officers/" + officerId + "/reset-2fa/";
+        if (reset2faNameEl) reset2faNameEl.textContent = officerName;
+        if (reset2faRoleEl) reset2faRoleEl.textContent = officerRole;
+        if (reset2faReasonInput) reset2faReasonInput.value = "";
+        syncFormCsrf(reset2faForm);
+        reset2faModal.classList.add("is-active");
+      };
+
+      window.closeReset2faModal = function() {
+        if (!reset2faModal) return;
+        reset2faModal.classList.remove("is-active");
+      };
+
+      // 8b. Deactivate Officer Modal
       var deactModal = document.getElementById("deactivateOfficerModal");
       var deactForm = document.getElementById("deactivateOfficerForm");
       var deactNameEl = document.getElementById("deactModalOfficerName");
@@ -2288,6 +2448,7 @@
         if (e.target && e.target.id === modalId) {
           if (modalId === "createSuperAdminModal") closeCreateSuperAdminModal();
           if (modalId === "resetPasswordModal") closeResetModal();
+          if (modalId === "reset2faModal") closeReset2faModal();
           if (modalId === "deactivateOfficerModal") closeDeactivateModal();
           if (modalId === "archiveOfficerModal") closeArchiveModal();
           if (modalId === "restoreOfficerModal") closeRestoreModal();
@@ -2300,6 +2461,7 @@
           closeAllActionMenus();
           if (superAdminModal && superAdminModal.classList.contains("is-active")) closeCreateSuperAdminModal();
           if (resetModal && resetModal.classList.contains("is-active")) closeResetModal();
+          if (reset2faModal && reset2faModal.classList.contains("is-active")) closeReset2faModal();
           if (deactModal && deactModal.classList.contains("is-active")) closeDeactivateModal();
           if (archiveModal && archiveModal.classList.contains("is-active")) closeArchiveModal();
           if (restoreModal && restoreModal.classList.contains("is-active")) closeRestoreModal();

@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.core.checks import Error, Warning, register
 
+from .otp_crypto import is_valid_fernet_key
+
 
 @register()
 def check_email_configuration(app_configs, **kwargs):
@@ -61,6 +63,56 @@ def check_email_configuration(app_configs, **kwargs):
                     hint="Set EMAIL_HOST_PASSWORD privately in .env so verification and password-reset emails can deliver.",
                     id="core.W002",
                 )
+            )
+
+    return issues
+
+
+@register()
+def check_otp_2fa_configuration(app_configs, **kwargs):
+    """Ensure mandatory 2FA cannot be activated without valid encryption and HMAC keys."""
+    issues = []
+    two_factor_enabled = bool(getattr(settings, "OTP_2FA_ENABLED", False))
+    encryption_key = str(getattr(settings, "OTP_ENCRYPTION_KEY", "") or "").strip()
+    email_hash_key = str(getattr(settings, "OTP_EMAIL_HASH_KEY", "") or "").strip()
+
+    if encryption_key and not is_valid_fernet_key(encryption_key):
+        issues.append(
+            Error(
+                "OTP_ENCRYPTION_KEY is not a valid 32-byte URL-safe base64 Fernet key.",
+                hint="Generate a Fernet key with cryptography.fernet.Fernet.generate_key().decode() and set OTP_ENCRYPTION_KEY privately in the environment.",
+                id="core.E012",
+            )
+        )
+
+    if two_factor_enabled:
+        if not encryption_key:
+            issues.append(
+                Error(
+                    "OTP_2FA_ENABLED is True but OTP_ENCRYPTION_KEY is missing.",
+                    hint="Set a strong Fernet key in OTP_ENCRYPTION_KEY before enabling 2FA.",
+                    id="core.E010",
+                )
+            )
+        if not email_hash_key or len(email_hash_key) < 16:
+            issues.append(
+                Error(
+                    "OTP_2FA_ENABLED is True but OTP_EMAIL_HASH_KEY is missing or shorter than 16 characters.",
+                    hint="Set a high-entropy random secret string in OTP_EMAIL_HASH_KEY before enabling 2FA.",
+                    id="core.E011",
+                )
+            )
+        if int(getattr(settings, "OTP_EMAIL_EXPIRY_SECONDS", 0) or 0) <= 0:
+            issues.append(
+                Error("OTP_EMAIL_EXPIRY_SECONDS must be positive when OTP_2FA_ENABLED is True.", id="core.E013")
+            )
+        if int(getattr(settings, "OTP_EMAIL_MAX_ATTEMPTS", 0) or 0) <= 0:
+            issues.append(
+                Error("OTP_EMAIL_MAX_ATTEMPTS must be positive when OTP_2FA_ENABLED is True.", id="core.E014")
+            )
+        if int(getattr(settings, "OTP_TOTP_THROTTLE_FACTOR", 0) or 0) < 1:
+            issues.append(
+                Error("OTP_TOTP_THROTTLE_FACTOR must be at least 1 when OTP_2FA_ENABLED is True.", id="core.E015")
             )
 
     return issues
